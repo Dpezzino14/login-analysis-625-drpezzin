@@ -512,11 +512,88 @@ def part3_failure_rates(log, emp, top_n=15):
     return lines
 
 
+def part3_post_termination_logins(log, emp):
+    """Every login dated one day or more after the employee's EndDate.
+
+    Inner join of log to employees (a login needs an employee record to have an
+    EndDate). Rows with a blank EndDate are removed before any comparison.
+    """
+    joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
+    has_end = joined["EndDate"].notna()
+    with_end = joined[has_end]
+    after = with_end[with_end["EndDate"] < with_end["Date"]].copy()
+    on_end_day = int((with_end["EndDate"] == with_end["Date"]).sum())
+
+    after["EmployeeName"] = after["FirstName"] + " " + after["LastName"]
+    result = (
+        after.sort_values("LogEntry", kind="mergesort")
+        .assign(
+            EndDate=lambda d: d["EndDate"].dt.strftime("%Y-%m-%d"),
+            LoginDate=lambda d: d["Date"].dt.strftime("%Y-%m-%d"),
+        )[["LogEntry", "EmployeeName", "EndDate", "LoginDate", "LoginSuccess"]]
+        .reset_index(drop=True)
+    )
+    path = write_csv(result, "post_termination_logins.csv")
+
+    per_emp = (
+        after.groupby("UserName")
+        .agg(
+            EmployeeName=("EmployeeName", "first"),
+            EndDate=("EndDate", "first"),
+            FirstLoginAfter=("Date", "min"),
+            LastLoginAfter=("Date", "max"),
+            Logins=("LogEntry", "size"),
+            Successful=("LoginSuccess", lambda s: int((s == "Success").sum())),
+        )
+        .reset_index()
+        .sort_values(["Logins", "UserName"], ascending=[False, True], kind="mergesort")
+    )
+    for col in ("EndDate", "FirstLoginAfter", "LastLoginAfter"):
+        per_emp[col] = per_emp[col].dt.strftime("%Y-%m-%d")
+    for col in ("Logins", "Successful"):
+        per_emp[col] = per_emp[col].map(lambda v: f"{v:,}")
+
+    lines = [
+        "",
+        "### Logins after termination",
+        "",
+        "Logins whose Date is one day or more after the employee's EndDate "
+        "(EndDate < login Date). Log joined to the employee file with an inner "
+        "join on UserName; employees with a blank EndDate are excluded before "
+        "any comparison, not compared. Logins on the EndDate itself are not "
+        "included.",
+        "",
+        f"**Count: {len(result):,} logins by {after['UserName'].nunique():,} "
+        "employees**",
+        "",
+        f"- Joined log rows (employees only): {len(joined):,}",
+        f"- Excluded because EndDate is blank: {int((~has_end).sum()):,}",
+        f"- Rows with an EndDate that were compared: {len(with_end):,}",
+        f"- Logins on the EndDate itself (0 days after, not included): {on_end_day:,}",
+        "",
+        "Per employee, sorted by logins after EndDate (highest first), then UserName:",
+        "",
+    ]
+    lines += md_table(per_emp)
+    lines += [
+        "",
+        f"Full list, sorted by LogEntry (also saved as `{path.name}`):",
+        "",
+        "<details>",
+        f"<summary>Show all {len(result):,} logins after termination</summary>",
+        "",
+    ]
+    lines += md_table(result)
+    lines += ["", "</details>"]
+    return lines
+
+
 def part3_employee_analysis(log, emp):
     """Part 3: employee analysis. Each piece is its own function."""
     lines = []
     lines += part3_employee_logins(log, emp)
     lines += part3_failure_rates(log, emp)
+    lines += part3_post_termination_logins(log, emp)
     return lines
 
 
