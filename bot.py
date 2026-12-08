@@ -390,10 +390,133 @@ def part3_employee_logins(log, emp):
     return lines
 
 
+CONTEXT_COLOR = "#c2c2c2"
+
+
+def failure_rate_scatter(rates, top, overall, name):
+    """Scatter of failure rate vs. total attempts for every username, with the
+    top of the list highlighted and the two most extreme points labeled."""
+    rest = rates[~rates["UserName"].isin(top["UserName"])]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.scatter(
+        rest["TotalAttempts"], rest["FailureRate"] * 100,
+        s=22, color=CONTEXT_COLOR, edgecolors="white", linewidths=0.6,
+        zorder=2, label="Other usernames",
+    )
+    ax.scatter(
+        top["TotalAttempts"], top["FailureRate"] * 100,
+        s=40, color=SERIES_COLOR, edgecolors="white", linewidths=0.8,
+        zorder=3, label=f"Top {len(top)} by failure rate",
+    )
+    ax.axhline(overall * 100, color=TEXT_SECONDARY, linestyle="--", linewidth=1, zorder=1)
+    ax.annotate(
+        f"Overall {overall * 100:.2f}%",
+        xy=(rates["TotalAttempts"].max(), overall * 100),
+        xytext=(0, 4), textcoords="offset points",
+        ha="right", va="bottom", color=TEXT_SECONDARY, fontsize=9, zorder=4,
+        bbox=dict(boxstyle="square,pad=0.2", facecolor="white", edgecolor="none"),
+    )
+    x_mid = rates["TotalAttempts"].max() / 2
+    for row in top.head(2).itertuples(index=False):
+        label = row.UserName if row.IsEmployee == "Yes" else f"{row.UserName} (not an employee)"
+        right_half = row.TotalAttempts > x_mid  # keep labels inside the plot
+        ax.annotate(
+            f"{label}\n{row.TotalAttempts:,} attempts, {row.FailureRate * 100:.2f}% failed",
+            xy=(row.TotalAttempts, row.FailureRate * 100),
+            xytext=(-8 if right_half else 8, -4), textcoords="offset points",
+            ha="right" if right_half else "left", va="top",
+            color=TEXT_PRIMARY, fontsize=9,
+        )
+    ax.set_title(
+        "Failure rate vs. login attempts, every username in the log",
+        loc="left", color=TEXT_PRIMARY, fontsize=12,
+    )
+    ax.set_xlabel("Total login attempts", color=TEXT_SECONDARY)
+    ax.set_ylabel("Failure rate", color=TEXT_SECONDARY)
+    ax.set_ylim(0, 108)
+    ax.set_xlim(0, rates["TotalAttempts"].max() * 1.05)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.grid(color=GRID_COLOR, linewidth=0.8, zorder=0)
+    ax.tick_params(colors=TEXT_SECONDARY, length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(AXIS_COLOR)
+    ax.legend(loc="center right", frameon=False, labelcolor=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    return save_chart(fig, name)
+
+
+def part3_failure_rates(log, emp, top_n=15):
+    """Failure rate for every username in the log, employee or not; top N.
+
+    Log summary on the left, employee file on the right, so every username in
+    the log is kept. IsEmployee comes from the join's match indicator.
+    """
+    summary = (
+        log.groupby("UserName")["LoginSuccess"]
+        .agg(
+            TotalAttempts="size",
+            Failures=lambda s: int((s == "Failure").sum()),
+        )
+        .reset_index()
+    )
+    joined = summary.merge(
+        emp[["UserName"]], on="UserName", how="left",
+        validate="one_to_one", indicator=True,
+    )
+    joined["IsEmployee"] = joined["_merge"].map({"both": "Yes", "left_only": "No"})
+    if len(joined) != log["UserName"].nunique():
+        raise ValueError("Failure-rate table does not have one row per log username")
+    joined["FailureRate"] = joined["Failures"] / joined["TotalAttempts"]
+    rates = joined.sort_values(
+        ["FailureRate", "TotalAttempts", "UserName"],
+        ascending=[False, False, True], kind="mergesort",
+    ).reset_index(drop=True)
+    top = rates.head(top_n)
+
+    overall = int((log["LoginSuccess"] == "Failure").sum()) / len(log)
+    chart = failure_rate_scatter(
+        rates, top, overall, "part3_failure_rate_vs_attempts.png"
+    )
+
+    table = pd.DataFrame({
+        "Rank": range(1, len(top) + 1),
+        "UserName": top["UserName"],
+        "IsEmployee": top["IsEmployee"],
+        "TotalAttempts": top["TotalAttempts"].map(lambda v: f"{v:,}"),
+        "Failures": top["Failures"].map(lambda v: f"{v:,}"),
+        "FailureRate": top["FailureRate"].map(lambda v: f"{v * 100:.2f}%"),
+    })
+    n_non_emp = int((rates["IsEmployee"] == "No").sum())
+    lines = [
+        "",
+        "### Failure rate by username",
+        "",
+        "Failure rate = failed attempts ÷ total attempts, for every username that "
+        f"appears in the log ({len(rates):,} usernames, {n_non_emp:,} not in the "
+        "employee file). Sorted by failure rate (highest first), then total "
+        f"attempts (highest first), then UserName. Top {len(top)}:",
+        "",
+    ]
+    lines += md_table(table)
+    lines += [
+        "",
+        f"For comparison: overall failure rate {overall * 100:.2f}%; median "
+        f"failure rate across usernames {rates['FailureRate'].median() * 100:.2f}%; "
+        f"median attempts per username {rates['TotalAttempts'].median():,.1f}.",
+        "",
+        f"![Failure rate vs. login attempts for every username, top {len(top)} "
+        f"highlighted]({chart.relative_to(ROOT).as_posix()})",
+    ]
+    return lines
+
+
 def part3_employee_analysis(log, emp):
     """Part 3: employee analysis. Each piece is its own function."""
     lines = []
     lines += part3_employee_logins(log, emp)
+    lines += part3_failure_rates(log, emp)
     return lines
 
 

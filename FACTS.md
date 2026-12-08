@@ -104,6 +104,32 @@ Saved as `employee_logins.csv`: one row per employee, sorted by SuccessfulLogins
 | Sum of SuccessfulLogins | 1,035,745 | 1,035,745 successes in log − 0 by non-employees |
 | Sum of FailedLogins | 255,158 | 256,435 failures in log − 1,277 by non-employees |
 
+### Failure rate by username
+
+Failure rate = failed attempts ÷ total attempts, for every username that appears in the log (472 usernames, 1 not in the employee file). Sorted by failure rate (highest first), then total attempts (highest first), then UserName. Top 15:
+
+| Rank | UserName | IsEmployee | TotalAttempts | Failures | FailureRate |
+|---|---|---|---|---|---|
+| 1 | Admin | No | 1,277 | 1,277 | 100.00% |
+| 2 | EJeanneau51 | Yes | 10,526 | 8,630 | 81.99% |
+| 3 | ABragger43 | Yes | 2,504 | 1,429 | 57.07% |
+| 4 | LEvennett22 | Yes | 1,473 | 786 | 53.36% |
+| 5 | MVedeniktov67 | Yes | 2,569 | 1,218 | 47.41% |
+| 6 | GDunstone64 | Yes | 2,580 | 1,215 | 47.09% |
+| 7 | MCowdray63 | Yes | 1,239 | 570 | 46.00% |
+| 8 | EMaclaine19 | Yes | 2,235 | 1,008 | 45.10% |
+| 9 | SSpeariett40 | Yes | 1,320 | 580 | 43.94% |
+| 10 | EDoveston85 | Yes | 4,220 | 1,748 | 41.42% |
+| 11 | JGuerra86 | Yes | 2,266 | 928 | 40.95% |
+| 12 | WDeller12 | Yes | 1,643 | 654 | 39.81% |
+| 13 | ZGirodias96 | Yes | 2,090 | 816 | 39.04% |
+| 14 | LMaylor89 | Yes | 1,356 | 510 | 37.61% |
+| 15 | MForrestor62 | Yes | 1,161 | 427 | 36.78% |
+
+For comparison: overall failure rate 19.85%; median failure rate across usernames 18.69%; median attempts per username 2,131.5.
+
+![Failure rate vs. login attempts for every username, top 15 highlighted](charts/part3_failure_rate_vs_attempts.png)
+
 ## Part 4: Data integrity
 
 _Not yet built._
