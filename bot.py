@@ -755,8 +755,100 @@ def part3_employee_analysis(log, emp):
     return lines
 
 
-def part4(log, emp):
-    return ["_Not yet built._"]
+def part4_log_entry_gaps(log):
+    """Missing and duplicate LogEntry numbers between the smallest and largest.
+
+    Compares against the actual values, so file order does not matter. The full
+    missing list is saved to missing_log_entries.csv, sorted ascending.
+    """
+    ids = log["LogEntry"]
+    lo, hi = int(ids.min()), int(ids.max())
+    expected = hi - lo + 1
+    distinct = int(ids.nunique())
+
+    full_range = pd.Series(range(lo, hi + 1), dtype="int64")
+    missing = full_range[~full_range.isin(ids)].reset_index(drop=True)
+    if len(missing) != expected - distinct:
+        raise ValueError(
+            f"Missing count {len(missing)} != expected {expected} - distinct {distinct}"
+        )
+    path = write_csv(missing.to_frame("MissingLogEntry"), "missing_log_entries.csv")
+
+    dup_mask = ids.duplicated(keep=False)
+    dup_rows = log.loc[dup_mask].sort_values("LogEntry", kind="mergesort")
+    n_dup_values = int(dup_rows["LogEntry"].nunique())
+
+    # Gap breakdown: consecutive missing numbers form one gap.
+    gap_id = (missing.diff() != 1).cumsum()
+    gap_lengths = missing.groupby(gap_id).size()
+    length_counts = (
+        gap_lengths.value_counts().sort_index()
+        .rename_axis("Missing numbers in gap").reset_index(name="Gaps")
+    )
+
+    # Date each missing entry by the entry present just before it.
+    present = log[["LogEntry", "Date"]].sort_values("LogEntry", kind="mergesort")
+    before = pd.merge_asof(
+        missing.to_frame("LogEntry"), present, on="LogEntry",
+        direction="backward", allow_exact_matches=False,
+    )
+    per_date = (
+        before["Date"].dt.strftime("%Y-%m-%d").value_counts().sort_index()
+        .rename_axis("Date").reset_index(name="Missing")
+    )
+
+    fmt = lambda v: f"{v:,}"  # noqa: E731
+    lines = [
+        "### LogEntry sequence",
+        "",
+        "LogEntry should increase by exactly 1 for every attempt, with no gaps. "
+        "Every number from the smallest to the largest LogEntry was checked "
+        "against the values in the log (file order does not matter).",
+        "",
+        f"- Smallest LogEntry: {lo:,}",
+        f"- Largest LogEntry: {hi:,}",
+        f"- Expected entries if there were no gaps: {expected:,}",
+        f"- Rows in the log: {len(log):,}",
+        f"- Distinct LogEntry values: {distinct:,}",
+        "",
+        f"**Missing LogEntry numbers: {len(missing):,}** "
+        f"(full list, sorted ascending, in `{path.name}`)",
+        "",
+        f"**Duplicate LogEntry values: {n_dup_values:,}**",
+        "",
+    ]
+    if n_dup_values:
+        counts = dup_rows["LogEntry"].map(dup_rows["LogEntry"].value_counts())
+        lines += md_table(
+            dup_rows.assign(Times=counts)[
+                ["LogEntry", "Times", "UserName", "Date", "LoginTime", "LoginSuccess"]
+            ].assign(Date=lambda d: d["Date"].dt.strftime("%Y-%m-%d"))
+        )
+        lines += [""]
+    if len(missing):
+        lines += [
+            f"The missing numbers form {len(gap_lengths):,} separate gaps "
+            f"(first missing {int(missing.iloc[0]):,}, last missing "
+            f"{int(missing.iloc[-1]):,}):",
+            "",
+        ]
+        lines += md_table(length_counts.assign(Gaps=length_counts["Gaps"].map(fmt)))
+        lines += [
+            "",
+            "Missing entries per date (dated by the LogEntry present just before "
+            "each missing number):",
+            "",
+        ]
+        lines += md_table(per_date.assign(Missing=per_date["Missing"].map(fmt)))
+        lines += [f"| **Total** | **{int(per_date['Missing'].sum()):,}** |"]
+    return lines
+
+
+def part4_data_integrity(log, emp):
+    """Part 4: data integrity. Each piece is its own function."""
+    lines = []
+    lines += part4_log_entry_gaps(log)
+    return lines
 
 
 def part5(log, emp):
@@ -802,7 +894,7 @@ def main():
     sections = {
         2: part2_basics(log, emp),
         3: part3_employee_analysis(log, emp),
-        4: part4(log, emp),
+        4: part4_data_integrity(log, emp),
         5: part5(log, emp),
         6: part6(log, emp),
         7: part7(log, emp),

@@ -4846,7 +4846,46 @@ Log rows whose UserName does not appear in employee_data.csv (exact match). Log 
 
 ## Part 4: Data integrity
 
-_Not yet built._
+### LogEntry sequence
+
+LogEntry should increase by exactly 1 for every attempt, with no gaps. Every number from the smallest to the largest LogEntry was checked against the values in the log (file order does not matter).
+
+- Smallest LogEntry: 5,042,020
+- Largest LogEntry: 6,334,638
+- Expected entries if there were no gaps: 1,292,619
+- Rows in the log: 1,292,180
+- Distinct LogEntry values: 1,292,180
+
+**Missing LogEntry numbers: 439** (full list, sorted ascending, in `missing_log_entries.csv`)
+
+**Duplicate LogEntry values: 0**
+
+The missing numbers form 418 separate gaps (first missing 5,212,408, last missing 5,654,980):
+
+| Missing numbers in gap | Gaps |
+|---|---|
+| 1 | 399 |
+| 2 | 17 |
+| 3 | 2 |
+
+Missing entries per date (dated by the LogEntry present just before each missing number):
+
+| Date | Missing |
+|---|---|
+| 2022-05-28 | 36 |
+| 2022-05-30 | 1 |
+| 2022-05-31 | 20 |
+| 2022-06-01 | 56 |
+| 2022-06-02 | 32 |
+| 2022-06-07 | 32 |
+| 2022-08-02 | 24 |
+| 2022-08-03 | 44 |
+| 2022-08-04 | 63 |
+| 2022-08-05 | 12 |
+| 2022-08-06 | 16 |
+| 2022-08-08 | 59 |
+| 2022-08-09 | 44 |
+| **Total** | **439** |
 
 ## Part 5: Holidays
 
