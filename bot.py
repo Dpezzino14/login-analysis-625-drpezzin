@@ -1395,6 +1395,143 @@ def part5_holidays(log, emp):
     return lines
 
 
+BREAKDOWN_HOLIDAY = "Independence Day"
+BREAKDOWN_TOP_N = 10
+
+
+def outcome_breakdown(df, keys):
+    """Attempts, successes and failures per group of `keys`."""
+    return (
+        df.assign(
+            S=(df["LoginSuccess"] == "Success").astype("int64"),
+            F=(df["LoginSuccess"] == "Failure").astype("int64"),
+        )
+        .groupby(keys)
+        .agg(Attempts=("LogEntry", "size"), Successes=("S", "sum"), Failures=("F", "sum"))
+        .reset_index()
+    )
+
+
+def part5_independence_day_breakdown(log, holiday=BREAKDOWN_HOLIDAY, top_n=BREAKDOWN_TOP_N):
+    """Attempts by UserName + Country on one holiday, compared with the average
+    for the same pair on the same weekday on all non-holiday dates."""
+    dates = {name: pd.Timestamp(d) for name, d, _ in HOLIDAYS}
+    day = dates[holiday]
+    calendar = pd.date_range(log["Date"].min(), log["Date"].max())
+    normal = [d for d in calendar
+              if d.dayofweek == day.dayofweek and d not in set(dates.values())]
+    n_days = len(normal)
+    keys = ["UserName", "Country"]
+
+    on_day = outcome_breakdown(log[log["Date"] == day], keys)
+    usual = outcome_breakdown(log[log["Date"].isin(normal)], keys)
+    for c in ("Attempts", "Successes", "Failures"):
+        usual[c] = usual[c] / n_days
+    usual = usual.rename(columns={
+        "Attempts": "AvgAttempts", "Successes": "AvgSuccesses", "Failures": "AvgFailures",
+    })
+
+    joined = on_day.merge(usual, on=keys, how="left", validate="one_to_one", indicator=True)
+    unseen = joined["_merge"] == "left_only"
+    for c in ("AvgAttempts", "AvgSuccesses", "AvgFailures"):
+        # A pair with no rows on any normal day averaged zero attempts there.
+        joined.loc[unseen, c] = 0.0
+        if joined[c].isna().any():
+            raise ValueError(f"Unexpected null in {c} after the join")
+    joined["Difference"] = joined["Attempts"] - joined["AvgAttempts"]
+    joined = joined.sort_values(
+        ["Attempts", "UserName", "Country"], ascending=[False, True, True], kind="mergesort"
+    ).reset_index(drop=True)
+
+    absent = usual.merge(on_day[keys], on=keys, how="left", indicator=True)
+    absent = absent[absent["_merge"] == "left_only"]
+
+    weekday = day.day_name()
+    cols = ["UserName", "Country", "Attempts", "Successes", "Failures",
+            f"{weekday} avg attempts", f"{weekday} avg successes",
+            f"{weekday} avg failures", "Difference (attempts)"]
+
+    def fmt_rows(df):
+        return pd.DataFrame({
+            cols[0]: df["UserName"], cols[1]: df["Country"],
+            cols[2]: df["Attempts"].map(lambda v: f"{int(v):,}"),
+            cols[3]: df["Successes"].map(lambda v: f"{int(v):,}"),
+            cols[4]: df["Failures"].map(lambda v: f"{int(v):,}"),
+            cols[5]: df["AvgAttempts"].map(lambda v: f"{v:,.2f}"),
+            cols[6]: df["AvgSuccesses"].map(lambda v: f"{v:,.2f}"),
+            cols[7]: df["AvgFailures"].map(lambda v: f"{v:,.2f}"),
+            cols[8]: df["Difference"].map(lambda v: f"{v:+,.2f}"),
+        })
+
+    def summary_row(label, country, df, actual=True):
+        a = [int(df[c].sum()) if actual else 0 for c in ("Attempts", "Successes", "Failures")]
+        m = [float(df[c].sum()) for c in ("AvgAttempts", "AvgSuccesses", "AvgFailures")]
+        return [label, country, f"{a[0]:,}", f"{a[1]:,}", f"{a[2]:,}",
+                f"{m[0]:,.2f}", f"{m[1]:,.2f}", f"{m[2]:,.2f}", f"{a[0] - m[0]:+,.2f}"]
+
+    top, rest = joined.head(top_n), joined.iloc[top_n:]
+    visible = fmt_rows(top)
+    extra = []
+    if len(rest):
+        extra.append(summary_row(f"Other {len(rest):,} pairs on {day:%Y-%m-%d}", "", rest))
+    extra.append(summary_row(
+        f"{len(absent):,} pairs seen on normal {weekday}s, none on {day:%Y-%m-%d}", "",
+        absent, actual=False))
+    all_pairs = pd.concat([joined, absent.assign(Attempts=0, Successes=0, Failures=0)])
+    extra.append(summary_row("**Total**", "", all_pairs))
+    visible = pd.concat([visible, pd.DataFrame(extra, columns=cols)], ignore_index=True)
+
+    nk = log[log["Country"] == "North Korea"]
+    nk_dates = nk.groupby("Date").agg(
+        n=("LogEntry", "size"), users=("UserName", lambda u: ", ".join(sorted(set(u)))),
+        fails=("LoginSuccess", lambda x: int((x == "Failure").sum())),
+    )
+    other_dates = [d for d in nk_dates.index if d != day]
+    nk_text = "; ".join(
+        f"{d:%Y-%m-%d}: {r.n:,} attempts by {r.users}, {r.fails:,} failures"
+        for d, r in nk_dates.iterrows()
+    ) or "none"
+
+    lines = [
+        "",
+        f"### {holiday} by username and country",
+        "",
+        f"Attempts on {day:%Y-%m-%d} for each UserName + Country pair, compared "
+        f"with that pair's average on the {n_days} normal {weekday}s (all "
+        f"{weekday}s in the log except the holidays; a {weekday} with no attempts "
+        f"counts as 0). Sorted by attempts (highest first), then UserName, then "
+        "Country.",
+        "",
+        f"- North Korea attempts by date: {nk_text}. "
+        f"Dates other than {day:%Y-%m-%d} with North Korea attempts: "
+        f"{len(other_dates):,}.",
+        f"- Pairs with attempts on {day:%Y-%m-%d}: {len(joined):,} "
+        f"({joined['UserName'].nunique():,} usernames); of these, never seen on a "
+        f"normal {weekday}: {int(unseen.sum()):,}",
+        "",
+        f"Top {len(top)} pairs, then the rest added up:",
+        "",
+    ]
+    lines += md_table(visible)
+    lines += [
+        "",
+        "<details>",
+        f"<summary>Show all {len(joined):,} pairs with attempts on {day:%Y-%m-%d}</summary>",
+        "",
+    ]
+    lines += md_table(fmt_rows(joined))
+    lines += ["", "</details>"]
+    return lines
+
+
+def part5_holidays_all(log, emp):
+    """Part 5: holidays. Each piece is its own function."""
+    lines = []
+    lines += part5_holidays(log, emp)
+    lines += part5_independence_day_breakdown(log)
+    return lines
+
+
 def part6(log, emp):
     return ["_Not yet built._"]
 
@@ -1435,7 +1572,7 @@ def main():
         2: part2_basics(log, emp),
         3: part3_employee_analysis(log, emp),
         4: part4_data_integrity(log, emp),
-        5: part5_holidays(log, emp),
+        5: part5_holidays_all(log, emp),
         6: part6(log, emp),
         7: part7(log, emp),
     }

@@ -4997,6 +4997,113 @@ Baseline: mean login attempts on the same weekday across all dates in the log ex
 
 ![Holiday logins vs. same-weekday baseline](charts/part5_holidays_vs_baseline.png)
 
+### Independence Day by username and country
+
+Attempts on 2022-07-04 for each UserName + Country pair, compared with that pair's average on the 28 normal Mondays (all Mondays in the log except the holidays; a Monday with no attempts counts as 0). Sorted by attempts (highest first), then UserName, then Country.
+
+- North Korea attempts by date: 2022-07-04: 8,444 attempts by EJeanneau51, 8,444 failures. Dates other than 2022-07-04 with North Korea attempts: 0.
+- Pairs with attempts on 2022-07-04: 74 (73 usernames); of these, never seen on a normal Monday: 1
+
+Top 10 pairs, then the rest added up:
+
+| UserName | Country | Attempts | Successes | Failures | Monday avg attempts | Monday avg successes | Monday avg failures | Difference (attempts) |
+|---|---|---|---|---|---|---|---|---|
+| EJeanneau51 | North Korea | 8,444 | 0 | 8,444 | 0.00 | 0.00 | 0.00 | +8,444.00 |
+| CBeames92 | United States | 3 | 2 | 1 | 38.61 | 32.79 | 5.82 | -35.61 |
+| NLax62 | United States | 3 | 2 | 1 | 64.11 | 58.64 | 5.46 | -61.11 |
+| ABruckmann49 | United States | 2 | 1 | 1 | 17.04 | 11.82 | 5.21 | -15.04 |
+| AEnbury35 | United States | 2 | 2 | 0 | 45.39 | 34.21 | 11.18 | -43.39 |
+| BStrand12 | United States | 2 | 2 | 0 | 24.04 | 22.68 | 1.36 | -22.04 |
+| DNoakes91 | United States | 2 | 2 | 0 | 15.14 | 12.93 | 2.21 | -13.14 |
+| ETupman99 | United States | 2 | 2 | 0 | 44.25 | 33.07 | 11.18 | -42.25 |
+| HMacMenamin51 | United States | 2 | 1 | 1 | 44.93 | 35.79 | 9.14 | -42.93 |
+| JBlakemore80 | United States | 2 | 2 | 0 | 30.96 | 23.43 | 7.54 | -28.96 |
+| Other 64 pairs on 2022-07-04 |  | 69 | 59 | 10 | 1,475.18 | 1,211.71 | 263.46 | -1,406.18 |
+| 427 pairs seen on normal Mondays, none on 2022-07-04 |  | 0 | 0 | 0 | 6,295.18 | 5,056.93 | 1,238.25 | -6,295.18 |
+| **Total** |  | 8,533 | 75 | 8,458 | 8,094.82 | 6,534.00 | 1,560.82 | +438.18 |
+
+<details>
+<summary>Show all 74 pairs with attempts on 2022-07-04</summary>
+
+| UserName | Country | Attempts | Successes | Failures | Monday avg attempts | Monday avg successes | Monday avg failures | Difference (attempts) |
+|---|---|---|---|---|---|---|---|---|
+| EJeanneau51 | North Korea | 8,444 | 0 | 8,444 | 0.00 | 0.00 | 0.00 | +8,444.00 |
+| CBeames92 | United States | 3 | 2 | 1 | 38.61 | 32.79 | 5.82 | -35.61 |
+| NLax62 | United States | 3 | 2 | 1 | 64.11 | 58.64 | 5.46 | -61.11 |
+| ABruckmann49 | United States | 2 | 1 | 1 | 17.04 | 11.82 | 5.21 | -15.04 |
+| AEnbury35 | United States | 2 | 2 | 0 | 45.39 | 34.21 | 11.18 | -43.39 |
+| BStrand12 | United States | 2 | 2 | 0 | 24.04 | 22.68 | 1.36 | -22.04 |
+| DNoakes91 | United States | 2 | 2 | 0 | 15.14 | 12.93 | 2.21 | -13.14 |
+| ETupman99 | United States | 2 | 2 | 0 | 44.25 | 33.07 | 11.18 | -42.25 |
+| HMacMenamin51 | United States | 2 | 1 | 1 | 44.93 | 35.79 | 9.14 | -42.93 |
+| JBlakemore80 | United States | 2 | 2 | 0 | 30.96 | 23.43 | 7.54 | -28.96 |
+| KMcShee3 | United States | 2 | 2 | 0 | 10.93 | 9.96 | 0.96 | -8.93 |
+| SBascomb96 | United States | 2 | 2 | 0 | 22.21 | 20.46 | 1.75 | -20.21 |
+| SCuffin83 | United States | 2 | 1 | 1 | 9.36 | 8.89 | 0.46 | -7.36 |
+| TGawkes10 | United States | 2 | 2 | 0 | 16.00 | 14.86 | 1.14 | -14.00 |
+| YRosenzveig90 | United States | 2 | 2 | 0 | 7.57 | 6.46 | 1.11 | -5.57 |
+| ABoughen9 | United States | 1 | 1 | 0 | 20.96 | 20.18 | 0.79 | -19.96 |
+| BFateley41 | United States | 1 | 1 | 0 | 57.50 | 53.79 | 3.71 | -56.50 |
+| BGeikie1 | United States | 1 | 1 | 0 | 27.93 | 20.61 | 7.32 | -26.93 |
+| BKirsopp44 | United States | 1 | 1 | 0 | 16.79 | 13.79 | 3.00 | -15.79 |
+| BMacLleese55 | United States | 1 | 1 | 0 | 62.18 | 46.04 | 16.14 | -61.18 |
+| BThexton14 | United States | 1 | 1 | 0 | 16.93 | 15.50 | 1.43 | -15.93 |
+| CBraemer30 | United States | 1 | 1 | 0 | 15.00 | 13.71 | 1.29 | -14.00 |
+| CBuffham41 | United States | 1 | 1 | 0 | 5.61 | 5.18 | 0.43 | -4.61 |
+| CHamelyn18 | United States | 1 | 1 | 0 | 5.54 | 5.07 | 0.46 | -4.54 |
+| CLarderot58 | United States | 1 | 0 | 1 | 8.64 | 5.50 | 3.14 | -7.64 |
+| CNutley17 | United States | 1 | 1 | 0 | 12.43 | 11.54 | 0.89 | -11.43 |
+| DElson29 | United States | 1 | 0 | 1 | 53.54 | 36.36 | 17.18 | -52.54 |
+| DOlech99 | United States | 1 | 1 | 0 | 10.46 | 9.61 | 0.86 | -9.46 |
+| EJeanneau51 | United States | 1 | 1 | 0 | 13.36 | 12.61 | 0.75 | -12.36 |
+| FTomkies46 | United States | 1 | 1 | 0 | 12.43 | 10.36 | 2.07 | -11.43 |
+| FVarns70 | United States | 1 | 1 | 0 | 11.57 | 10.39 | 1.18 | -10.57 |
+| GEmons23 | United States | 1 | 1 | 0 | 75.54 | 54.96 | 20.57 | -74.54 |
+| GLycett94 | United States | 1 | 0 | 1 | 23.29 | 18.79 | 4.50 | -22.29 |
+| GMcMyler34 | United States | 1 | 0 | 1 | 14.79 | 10.14 | 4.64 | -13.79 |
+| GPippin91 | United States | 1 | 1 | 0 | 21.07 | 17.64 | 3.43 | -20.07 |
+| GWenban49 | United States | 1 | 1 | 0 | 52.93 | 44.57 | 8.36 | -51.93 |
+| GWhitelock12 | United States | 1 | 1 | 0 | 79.54 | 62.54 | 17.00 | -78.54 |
+| HCorter23 | United States | 1 | 0 | 1 | 22.75 | 18.07 | 4.68 | -21.75 |
+| HHusby56 | United States | 1 | 0 | 1 | 25.86 | 24.61 | 1.25 | -24.86 |
+| HJosephson14 | United States | 1 | 1 | 0 | 46.68 | 35.25 | 11.43 | -45.68 |
+| HPenella98 | United States | 1 | 1 | 0 | 14.82 | 11.89 | 2.93 | -13.82 |
+| HSeemmonds96 | United States | 1 | 1 | 0 | 23.50 | 19.43 | 4.07 | -22.50 |
+| IAbberley18 | United States | 1 | 0 | 1 | 50.79 | 43.68 | 7.11 | -49.79 |
+| IGhelardoni30 | United States | 1 | 1 | 0 | 27.71 | 25.71 | 2.00 | -26.71 |
+| JLowater54 | United States | 1 | 0 | 1 | 22.93 | 15.75 | 7.18 | -21.93 |
+| JOgelbe39 | United States | 1 | 1 | 0 | 8.89 | 6.50 | 2.39 | -7.89 |
+| LPippin91 | United States | 1 | 1 | 0 | 34.39 | 31.25 | 3.14 | -33.39 |
+| LWaller-Bridge70 | United States | 1 | 1 | 0 | 7.21 | 6.00 | 1.21 | -6.21 |
+| MBremeyer47 | United States | 1 | 1 | 0 | 7.46 | 5.36 | 2.11 | -6.46 |
+| MCoombs59 | United States | 1 | 1 | 0 | 13.64 | 12.93 | 0.71 | -12.64 |
+| MDeakin48 | United States | 1 | 1 | 0 | 12.89 | 9.29 | 3.61 | -11.89 |
+| MLindwall22 | United States | 1 | 1 | 0 | 8.29 | 5.43 | 2.86 | -7.29 |
+| MNowlan75 | United States | 1 | 1 | 0 | 16.07 | 11.54 | 4.54 | -15.07 |
+| MPhillpot35 | United States | 1 | 1 | 0 | 52.39 | 47.07 | 5.32 | -51.39 |
+| NMoncey29 | United States | 1 | 1 | 0 | 17.89 | 15.36 | 2.54 | -16.89 |
+| NWhitbread96 | United States | 1 | 0 | 1 | 11.54 | 8.86 | 2.68 | -10.54 |
+| PSpadazzi8 | United States | 1 | 1 | 0 | 34.18 | 29.71 | 4.46 | -33.18 |
+| RBirkhead8 | United States | 1 | 1 | 0 | 23.93 | 16.64 | 7.29 | -22.93 |
+| RCorbridge23 | United States | 1 | 1 | 0 | 14.75 | 13.21 | 1.54 | -13.75 |
+| REsome87 | United States | 1 | 1 | 0 | 12.64 | 11.79 | 0.86 | -11.64 |
+| RGiannoni72 | United States | 1 | 1 | 0 | 22.57 | 18.50 | 4.07 | -21.57 |
+| RGoulbourn92 | United States | 1 | 1 | 0 | 17.11 | 15.46 | 1.64 | -16.11 |
+| RHambleton33 | United States | 1 | 1 | 0 | 27.04 | 19.75 | 7.29 | -26.04 |
+| SCatcherside76 | United States | 1 | 1 | 0 | 25.14 | 18.14 | 7.00 | -24.14 |
+| SIoan9 | United States | 1 | 1 | 0 | 10.21 | 7.39 | 2.82 | -9.21 |
+| STattershaw49 | United States | 1 | 1 | 0 | 18.79 | 12.29 | 6.50 | -17.79 |
+| TFillan81 | United States | 1 | 1 | 0 | 8.57 | 7.93 | 0.64 | -7.57 |
+| TLondon14 | United States | 1 | 1 | 0 | 11.54 | 10.25 | 1.29 | -10.54 |
+| TTuther3 | United States | 1 | 1 | 0 | 25.93 | 20.71 | 5.21 | -24.93 |
+| VSoanes14 | United States | 1 | 1 | 0 | 35.82 | 33.07 | 2.75 | -34.82 |
+| WCross79 | United States | 1 | 1 | 0 | 18.29 | 14.82 | 3.46 | -17.29 |
+| WDeller12 | United States | 1 | 1 | 0 | 12.14 | 7.46 | 4.68 | -11.14 |
+| YCockburn92 | United States | 1 | 1 | 0 | 12.07 | 11.21 | 0.86 | -11.07 |
+| ZGobert52 | United States | 1 | 1 | 0 | 34.68 | 29.89 | 4.79 | -33.68 |
+
+</details>
+
 ## Part 6: Travel distance
 
 _Not yet built._
