@@ -5106,7 +5106,25 @@ Top 10 pairs, then the rest added up:
 
 ## Part 6: Travel distance
 
-_Not yet built._
+**Threshold:** implied speed > 60 mph and distance > 25 miles. **Reason:** faster than anyone could drive, so the trip would require a flight. The 25-mile minimum stops small differences in approximate coordinates from creating flags.
+
+Method: United States logins only, all attempts (successful and failed), filtered before pairing. Each user's logins are sorted by LoginDateTime (then LogEntry) and each login is paired with the user's next one. Distance uses the haversine formula with an Earth radius of 3,958.8 miles. Implied speed = miles ÷ hours elapsed; it is left blank when no time elapsed. A pair with no time elapsed but more than 25 miles apart is flagged as simultaneous logins at different places.
+
+- United States logins: 1,282,459 by 471 usernames
+- Consecutive pairs: 1,281,988
+- Pairs with no time elapsed: 477 (of which more than 25 miles apart: 0)
+- Pairs with any distance > 0: 41,205
+
+**Flagged pairs: 47** (same-day: 0), saved as `distance_flags.csv`.
+
+| UserName | Flagged pairs | Same-day | States | Implied mph (min–max) |
+|---|---|---|---|---|
+| MPiddlesden66 | 46 | 0 | California, Illinois | 74.23–219.44 |
+| DGrose49 | 1 | 0 | Kansas | 60.62–60.62 |
+
+![Distance vs. time between consecutive U.S. logins, flagged pairs highlighted](charts/part6_distance_vs_time.png)
+
+The 477 pairs with no time elapsed cannot be drawn on the log-scale time axis; all of them are 0 miles apart.
 
 ## Part 7: Find something on your own
 
