@@ -4846,7 +4846,142 @@ Log rows whose UserName does not appear in employee_data.csv (exact match). Log 
 
 ## Part 4: Data integrity
 
-_Not yet built._
+### LogEntry sequence
+
+LogEntry should increase by exactly 1 for every attempt, with no gaps. Every number from the smallest to the largest LogEntry was checked against the values in the log (file order does not matter).
+
+- Smallest LogEntry: 5,042,020
+- Largest LogEntry: 6,334,638
+- Expected entries if there were no gaps: 1,292,619
+- Rows in the log: 1,292,180
+- Distinct LogEntry values: 1,292,180
+
+**Missing LogEntry numbers: 439** (full list, sorted ascending, in `missing_log_entries.csv`)
+
+**Duplicate LogEntry values: 0**
+
+The missing numbers form 418 separate gaps (first missing 5,212,408, last missing 5,654,980):
+
+| Missing numbers in gap | Gaps |
+|---|---|
+| 1 | 399 |
+| 2 | 17 |
+| 3 | 2 |
+
+Missing entries per date (dated by the LogEntry present just before each missing number):
+
+| Date | Missing |
+|---|---|
+| 2022-05-28 | 36 |
+| 2022-05-30 | 1 |
+| 2022-05-31 | 20 |
+| 2022-06-01 | 56 |
+| 2022-06-02 | 32 |
+| 2022-06-07 | 32 |
+| 2022-08-02 | 24 |
+| 2022-08-03 | 44 |
+| 2022-08-04 | 63 |
+| 2022-08-05 | 12 |
+| 2022-08-06 | 16 |
+| 2022-08-08 | 59 |
+| 2022-08-09 | 44 |
+| **Total** | **439** |
+
+### Who sits next to the gaps
+
+Method: for each gap, the log row just before it and the row just after it (in LogEntry order) are its neighbors. Expected = for each gap, 2 × the username's share of the rows within 250 rows on each side of the gap (the two neighbors excluded), summed over all gaps. P = probability of at least that many neighbor appearances by chance (Poisson). Sorted by Excess (Next to a gap − Expected, highest first), then P, then UserName.
+
+- Gaps: 418; neighbor rows: 836; usernames next to at least one gap: 340
+- Multiple-test threshold for P (0.05 ÷ 340 usernames, Bonferroni): 0.000147
+- Same username on both sides of a gap: 11 of 418 gaps (2.63%); expected from local shares: 5.13; share of all consecutive row pairs in the log with the same username: 4.10%
+
+Top 15:
+
+| UserName | Next to a gap | Expected | Excess | Ratio | P | Both sides | Attempts |
+|---|---|---|---|---|---|---|---|
+| ECarluccio12 | 11 | 2.88 | +8.12 | 3.83 | 0.0002 | 0 | 2,368 |
+| DTzuker11 | 9 | 3.83 | +5.17 | 2.35 | 0.0167 | 0 | 4,457 |
+| DElson29 | 18 | 13.27 | +4.73 | 1.36 | 0.1249 | 1 | 8,311 |
+| HGristhwaite53 | 6 | 1.73 | +4.27 | 3.47 | 0.0087 | 1 | 3,442 |
+| BCrucetti97 | 6 | 1.76 | +4.24 | 3.42 | 0.0093 | 0 | 1,780 |
+| CBelvin7 | 12 | 7.76 | +4.24 | 1.55 | 0.0951 | 1 | 4,055 |
+| EWigmore69 | 6 | 1.90 | +4.10 | 3.15 | 0.0133 | 0 | 1,235 |
+| OYanov38 | 6 | 2.40 | +3.60 | 2.50 | 0.0355 | 0 | 3,297 |
+| EDoveston85 | 6 | 2.44 | +3.56 | 2.46 | 0.0380 | 0 | 4,220 |
+| ZGobert52 | 11 | 7.44 | +3.56 | 1.48 | 0.1325 | 1 | 5,673 |
+| BLowdyane44 | 5 | 1.72 | +3.28 | 2.90 | 0.0311 | 0 | 2,518 |
+| AOddie69 | 6 | 2.79 | +3.21 | 2.15 | 0.0640 | 0 | 3,623 |
+| KMcShee3 | 4 | 0.83 | +3.17 | 4.83 | 0.0102 | 0 | 1,369 |
+| SMundell30 | 10 | 6.90 | +3.10 | 1.45 | 0.1591 | 1 | 4,750 |
+| GDaingerfield7 | 7 | 3.90 | +3.10 | 1.80 | 0.1005 | 0 | 6,166 |
+
+### Activity in the gap hours
+
+Method: gap hours = every date-and-hour that contains a gap neighbor (109 hours on 13 gap dates). Expected = the user's own average attempts for the same weekday and hour on dates without gaps, summed over those hours. Other hours = the remaining hours of the gap dates, with expected computed the same way. Percentile = share of users (with at least 5 expected attempts in gap hours) whose gap-hour ratio is lower. Names: the top 3 of the table above.
+
+- Users with at least 5 expected attempts in gap hours: 472; gap-hour ratio median 0.994, 10th percentile 0.614, 90th percentile 1.377
+- All users: 49,917 attempts in gap hours; expected 49,991.0
+
+| UserName | Attempts in gap hours | Expected | Ratio, gap hours | Ratio, other hours of gap dates | Percentile of gap-hour ratio |
+|---|---|---|---|---|---|
+| ECarluccio12 | 127 | 123.79 | 1.03 | 1.13 | 55.3 |
+| DTzuker11 | 220 | 171.74 | 1.28 | 0.78 | 82.8 |
+| DElson29 | 689 | 447.27 | 1.54 | 1.43 | 93.4 |
+
+### Activity on the gap dates
+
+Method: an active day is a date with at least one successful login. Share = the user's active days that fall on gap dates ÷ the user's active days. Typical = the same share across all users' active days. P = probability of at least that many gap-date active days by chance (binomial, with the typical share). Sorted by P (lowest first), then Ratio (highest first), then UserName.
+
+- Gap dates: 2022-05-28, 2022-05-30, 2022-05-31, 2022-06-01, 2022-06-02, 2022-06-07, 2022-08-02, 2022-08-03, 2022-08-04, 2022-08-05, 2022-08-06, 2022-08-08, 2022-08-09
+- Gap dates are 13 of 214 logged days (6.07%); typical share of active days on gap dates: 6.69%; median user share: 6.67%
+- Users with at least one successful login: 471; multiple-test threshold for P (0.05 ÷ 471, Bonferroni): 0.000106
+- Users with half or more of their active days on gap dates: 0
+- Users active on all 13 gap dates: 1 (ABovaird72)
+
+Top 10:
+
+| UserName | Active days | On gap dates | Other days | Share | Ratio to typical | P |
+|---|---|---|---|---|---|---|
+| AFilon70 | 73 | 8 | 65 | 10.96% | 1.64 | 0.1139 |
+| EHein29 | 128 | 12 | 116 | 9.38% | 1.40 | 0.1491 |
+| ABovaird72 | 143 | 13 | 130 | 9.09% | 1.36 | 0.1616 |
+| TLindgren53 | 131 | 12 | 119 | 9.16% | 1.37 | 0.1672 |
+| BCraney52 | 132 | 12 | 120 | 9.09% | 1.36 | 0.1734 |
+| EBeveridge22 | 137 | 12 | 125 | 8.76% | 1.31 | 0.2064 |
+| HHusby56 | 138 | 12 | 126 | 8.70% | 1.30 | 0.2133 |
+| RBearcock4 | 138 | 12 | 126 | 8.70% | 1.30 | 0.2133 |
+| REsome87 | 139 | 12 | 127 | 8.63% | 1.29 | 0.2203 |
+| NBeere35 | 126 | 11 | 115 | 8.73% | 1.31 | 0.2225 |
+
+### Part 3 flagged accounts and the gaps
+
+Accounts: every username flagged in Part 3 (not in the employee file, logins after termination, or inactive 30+ days). Nearest login to a gap = minutes from any of the account's attempts to the nearest gap neighbor's timestamp (0 for an account that is itself a gap neighbor). Share within 10 min is not adjusted for time of day.
+
+- Share of all attempts in the log within 10 min of a gap neighbor: 2.39%
+
+| UserName | Part 3 flag | EndDate | Attempts | Gap dates with any attempt | Gap dates with a success | Attempts on gap dates | Rows next to a gap | Nearest login to a gap (min) | Attempts within 10 min of a gap | Share within 10 min |
+|---|---|---|---|---|---|---|---|---|---|---|
+| AFilon70 | inactive 107 days |  | 1,017 | 8 | 8 | 98 | 1 | 0.0 | 44 | 4.33% |
+| Admin | not in employee file |  | 1,277 | 12 | 0 | 91 | 0 | 0.0 | 31 | 2.43% |
+| BAldington1 | logins after termination | 2022-10-04 | 1,649 | 11 | 11 | 122 | 1 | 0.0 | 30 | 1.82% |
+| DOlech99 | logins after termination | 2022-09-28 | 1,461 | 8 | 8 | 73 | 0 | 1.1 | 18 | 1.23% |
+| EJeanneau51 | inactive 45 days |  | 10,526 | 10 | 10 | 167 | 0 | 0.0 | 39 | 0.37% |
+| HMacMenamin51 | logins after termination | 2022-11-18 | 7,680 | 12 | 12 | 650 | 10 | 0.0 | 356 | 4.64% |
+| KMathwen54 | logins after termination | 2013-09-14 | 3,255 | 8 | 8 | 179 | 3 | 0.0 | 106 | 3.26% |
+| RGiannoni72 | logins after termination | 2022-11-22 | 3,928 | 9 | 9 | 193 | 0 | 0.1 | 48 | 1.22% |
+
+Activity in each burst of gap dates (gap dates more than 14 days apart start a new burst). Burst A = 2022-05-28 to 2022-06-07 (11 days, 6 gap dates); Burst B = 2022-08-02 to 2022-08-09 (8 days, 7 gap dates).
+
+| UserName | First login | Last login | Active days | Burst A days | Burst A attempts | Burst B days | Burst B attempts | Top countries |
+|---|---|---|---|---|---|---|---|---|
+| AFilon70 | 2022-05-01 | 2022-08-16 | 73 | 5 | 72 | 5 | 65 | United States 1,017 |
+| Admin | 2022-05-01 | 2022-11-30 | 191 | 10 | 58 | 8 | 55 | China 220, Canada 168, Germany 159 |
+| BAldington1 | 2022-05-02 | 2022-11-29 | 137 | 8 | 80 | 6 | 86 | United States 1,649 |
+| DOlech99 | 2022-05-02 | 2022-11-30 | 141 | 6 | 69 | 5 | 43 | United States 1,461 |
+| EJeanneau51 | 2022-05-01 | 2022-10-17 | 116 | 6 | 76 | 6 | 119 | North Korea 8,444, United States 2,082 |
+| HMacMenamin51 | 2022-05-02 | 2022-11-30 | 147 | 9 | 470 | 6 | 380 | United States 7,680 |
+| KMathwen54 | 2022-05-02 | 2022-11-30 | 137 | 4 | 116 | 5 | 101 | United States 3,255 |
+| RGiannoni72 | 2022-05-02 | 2022-11-30 | 147 | 8 | 168 | 4 | 95 | United States 3,928 |
 
 ## Part 5: Holidays
 
