@@ -4985,7 +4985,17 @@ Activity in each burst of gap dates (gap dates more than 14 days apart start a n
 
 ## Part 5: Holidays
 
-_Not yet built._
+Baseline: mean login attempts on the same weekday across all dates in the log except the 4 holidays (28 Mondays, 29 Thursdays). Saved as `holiday_summary.csv`.
+
+| Holiday | Date | Weekday | ActualLogins | Baseline | Difference | PctOfBaseline |
+|---|---|---|---|---|---|---|
+| Memorial Day | 2022-05-30 | Monday | 164 | 8,094.82 | -7,930.82 | 2.03% |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 8,094.82 | +438.18 | 105.41% |
+| Independence Day (excl. North Korea) | 2022-07-04 | Monday | 89 | 8,094.82 | -8,005.82 | 1.10% |
+| Labor Day | 2022-09-05 | Monday | 169 | 8,094.82 | -7,925.82 | 2.09% |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 8,003.69 | -7,823.69 | 2.25% |
+
+![Holiday logins vs. same-weekday baseline](charts/part5_holidays_vs_baseline.png)
 
 ## Part 6: Travel distance
 
