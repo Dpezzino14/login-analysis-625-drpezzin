@@ -39,10 +39,10 @@ PART_TITLES = {
 # ---------------------------------------------------------------- helpers
 
 
-def write_csv(df, name):
+def write_csv(df, name, float_format="%.6f"):
     """Write a CSV to the repo root in a fixed, reproducible format."""
     path = CSV_DIR / name
-    df.to_csv(path, index=False, lineterminator="\n", float_format="%.6f")
+    df.to_csv(path, index=False, lineterminator="\n", float_format=float_format)
     return path
 
 
@@ -1243,8 +1243,156 @@ def part4_data_integrity(log, emp):
     return lines
 
 
-def part5(log, emp):
-    return ["_Not yet built._"]
+# Company holidays in 2022 (closed): name, date, expected weekday.
+HOLIDAYS = [
+    ("Memorial Day", "2022-05-30", "Monday"),
+    ("Independence Day", "2022-07-04", "Monday"),
+    ("Labor Day", "2022-09-05", "Monday"),
+    ("Thanksgiving", "2022-11-24", "Thursday"),
+]
+HOLIDAY_EXCLUDE_COUNTRY = ("Independence Day", "North Korea")
+BASELINE_COLOR = "#d9d9d9"
+
+
+def daily_attempts(log):
+    """Login attempts per calendar date across the whole log range (0 if none)."""
+    days = pd.date_range(log["Date"].min(), log["Date"].max())
+    return log.groupby("Date").size().reindex(days, fill_value=0)
+
+
+def same_weekday_baseline(daily, date, exclude):
+    """Mean of `daily` on the same weekday as `date`, leaving out `exclude` dates."""
+    pool = daily[(daily.index.dayofweek == date.dayofweek) & ~daily.index.isin(exclude)]
+    return float(pool.mean()), len(pool)
+
+
+def holiday_chart(rows, split, name):
+    """Grouped bars per holiday: actual vs. baseline. The holiday in `split`
+    has its actual bar divided into (other, excluded-country) attempts."""
+    labels = [r["Holiday"] for r in rows]
+    x = pd.Series(range(len(rows)), dtype="float64")
+    w = 0.38
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    plt.rcParams["hatch.linewidth"] = 1.2
+    other_label, excl_label = split["labels"]
+    actual = [r["ActualLogins"] for r in rows]
+    base = [r["Baseline"] for r in rows]
+    lower = [split["other"] if r["Holiday"] == split["holiday"] else a
+             for r, a in zip(rows, actual)]
+    ax.bar(x - w / 2, lower, w, color=SERIES_COLOR, zorder=2, label=other_label)
+    upper = [a - lo for a, lo in zip(actual, lower)]
+    ax.bar(x - w / 2, upper, w, bottom=lower, color=SERIES_COLOR, hatch="///",
+           edgecolor="white", linewidth=0, zorder=2, label=excl_label)
+    ax.bar(x + w / 2, base, w, color=BASELINE_COLOR, zorder=2,
+           label="Baseline: same-weekday mean")
+    top = max(max(actual), max(base))
+    for xi, r in zip(x, rows):
+        text = f"{r['ActualLogins']:,}"
+        if r["Holiday"] == split["holiday"]:
+            text += f"\n({split['excluded']:,} from {split['country']})"
+        ax.annotate(text, xy=(xi - w / 2, r["ActualLogins"]), xytext=(0, 3),
+                    textcoords="offset points", ha="center", va="bottom",
+                    color=TEXT_PRIMARY, fontsize=9)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(labels)
+    ax.set_ylim(0, top * 1.22)
+    ax.set_title("Holiday login attempts vs. same-weekday baseline",
+                 loc="left", color=TEXT_PRIMARY, fontsize=12)
+    ax.set_ylabel("Login attempts", color=TEXT_SECONDARY)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    ax.tick_params(colors=TEXT_SECONDARY, length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(AXIS_COLOR)
+    ax.legend(loc="upper right", frameon=False, labelcolor=TEXT_SECONDARY,
+              fontsize=9, ncol=3, bbox_to_anchor=(1, 1.0))
+    fig.tight_layout()
+    return save_chart(fig, name)
+
+
+def part5_holidays(log, emp):
+    """Part 5: holiday login attempts vs. the mean of the same weekday on all
+    non-holiday dates in the log."""
+    dates = {name: pd.Timestamp(d) for name, d, _ in HOLIDAYS}
+    for name, d, weekday in HOLIDAYS:
+        ts = dates[name]
+        if not (log["Date"].min() <= ts <= log["Date"].max()):
+            raise ValueError(f"{name} {d} is outside the log's date range")
+        if ts.day_name() != weekday:
+            raise ValueError(f"{name} {d} is a {ts.day_name()}, not a {weekday}")
+    holiday_set = set(dates.values())
+    daily = daily_attempts(log)
+    split_holiday, country = HOLIDAY_EXCLUDE_COUNTRY
+    daily_excl = daily_attempts(log[log["Country"] != country]).reindex(daily.index, fill_value=0)
+
+    def method(n, weekday, extra=""):
+        return (
+            f"Mean attempts on the same weekday, all dates "
+            f"{daily.index.min():%Y-%m-%d} to {daily.index.max():%Y-%m-%d} except "
+            f"the {len(HOLIDAYS)} holidays (n = {n} {weekday}s){extra}"
+        )
+
+    rows = []
+    for name, _, _ in HOLIDAYS:
+        ts = dates[name]
+        base, n = same_weekday_baseline(daily, ts, holiday_set)
+        rows.append({"Holiday": name, "Date": ts, "ActualLogins": int(daily[ts]),
+                     "Baseline": base, "Method": method(n, ts.day_name())})
+        if name == split_holiday:
+            base_x, n_x = same_weekday_baseline(daily_excl, ts, holiday_set)
+            rows.append({
+                "Holiday": f"{name} (excl. {country})", "Date": ts,
+                "ActualLogins": int(daily_excl[ts]), "Baseline": base_x,
+                "Method": method(n_x, ts.day_name(),
+                                 f"; {country} attempts removed from all days"),
+            })
+
+    summary = pd.DataFrame({
+        "Holiday": [r["Holiday"] for r in rows],
+        "Date": [r["Date"].strftime("%Y-%m-%d") for r in rows],
+        "Weekday": [r["Date"].day_name() for r in rows],
+        "ActualLogins": [r["ActualLogins"] for r in rows],
+        "Baseline": [round(r["Baseline"], 2) for r in rows],
+        "Difference": [round(r["ActualLogins"] - r["Baseline"], 2) for r in rows],
+        "PctOfBaseline": [round(r["ActualLogins"] / r["Baseline"] * 100, 2) for r in rows],
+        "BaselineMethod": [r["Method"] for r in rows],
+    })
+    path = write_csv(summary, "holiday_summary.csv", float_format="%.2f")
+
+    main_rows = [r for r in rows if r["Holiday"] in dates]
+    split_row = next(r for r in rows if r["Holiday"] == f"{split_holiday} (excl. {country})")
+    split = {
+        "holiday": split_holiday, "country": country,
+        "other": split_row["ActualLogins"],
+        "excluded": int(daily[dates[split_holiday]]) - split_row["ActualLogins"],
+        "labels": (f"Actual: not from {country}", f"Actual: from {country}"),
+    }
+    chart = holiday_chart(main_rows, split, "part5_holidays_vs_baseline.png")
+
+    counts = {}
+    for name, _, _ in HOLIDAYS:
+        wd = dates[name].day_name()
+        counts[wd] = same_weekday_baseline(daily, dates[name], holiday_set)[1]
+    count_text = ", ".join(f"{n} {wd}s" for wd, n in counts.items())
+    table = summary.drop(columns="BaselineMethod").assign(
+        ActualLogins=lambda d: d["ActualLogins"].map(lambda v: f"{v:,}"),
+        Baseline=lambda d: d["Baseline"].map(lambda v: f"{v:,.2f}"),
+        Difference=lambda d: d["Difference"].map(lambda v: f"{v:+,.2f}"),
+        PctOfBaseline=lambda d: d["PctOfBaseline"].map(lambda v: f"{v:.2f}%"),
+    )
+    lines = [
+        f"Baseline: mean login attempts on the same weekday across all dates in "
+        f"the log except the {len(HOLIDAYS)} holidays ({count_text}). "
+        f"Saved as `{path.name}`.",
+        "",
+    ]
+    lines += md_table(table)
+    lines += [
+        "",
+        f"![Holiday logins vs. same-weekday baseline]({chart.relative_to(ROOT).as_posix()})",
+    ]
+    return lines
 
 
 def part6(log, emp):
@@ -1287,7 +1435,7 @@ def main():
         2: part2_basics(log, emp),
         3: part3_employee_analysis(log, emp),
         4: part4_data_integrity(log, emp),
-        5: part5(log, emp),
+        5: part5_holidays(log, emp),
         6: part6(log, emp),
         7: part7(log, emp),
     }
