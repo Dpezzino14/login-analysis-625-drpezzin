@@ -54,7 +54,12 @@ Your own file already points to the likely cause. With North Korea's attempts re
 One caveat on the baseline: it is the mean of Mondays with the four holidays excluded. If North Korean traffic also inflates ordinary Mondays, the 8,094.82 baseline is itself inflated. The other holidays would then look even quieter than they should, and the North Korea effect would not be isolated to July 4.
 
 What I'd investigate:
-1. The North Korea traffic on July 4. I'd look at how many distinct usernames and IP addresses were involved, and the timing, since an automated burst looks very different from
+1. The North Korea traffic on July 4. I'd look at how many distinct usernames and IP addresses were involved, and the timing, since an automated burst looks very different from steady activity. I'd also check the Success/Failure split. A flood of failures from one country on one day looks like password spraying or credential stuffing, while any successes would be a serious red flag.
+2. Whether it happened on other days. I'd count North Korean attempts per date across the whole log. If July 4 is a one-day spike, the holiday is incidental. If it recurs, the baseline problem above applies.
+3. Whether it connects to the gap dates. The gap dates from your earlier analysis may be relevant if a burst of attacker activity coincides with, or sits just before, missing LogEntry IDs. I'd check whether July 4 or the days around it overlap with them.
+4. Whether any North Korean attempt succeeded. I'd check each successful attempt against employee_data to see whether the username is a real, currently employed person. If it is, I'd look at what that account did afterward.
+
+I'd also keep this separate from AFilon70. Nothing in this file ties that user to July 4, so I wouldn't merge the two findings without evidence from the log.
 
 - Do you agree?
 I agree that Independence Day is the holiday that doesn't fit: it had 8,533 attempts (105% of a normal Monday), while the other three holidays were around 2% of normal. With the North Korea attempts removed, July 4 drops to 89 attempts (1.1%), which matches the other holidays, so employees behaved normally and one source caused the whole difference. I followed up on the agent's questions in Claude Code, and the agent's worry that North Korea traffic might also be inflating the Monday baseline doesn't apply: all 8,444 North Korea attempts in the entire log fell on July 4. All of them were failures by EJeanneau51, with 0 successes, so this looks like a blocked password-guessing attack on that account on a day few people were watching, not a successful break-in. I'd still treat it as serious, since that account also has the highest employee failure rate and went inactive in October.
