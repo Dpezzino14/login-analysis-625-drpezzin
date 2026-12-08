@@ -15,6 +15,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402  (must follow matplotlib.use)
+import matplotlib.ticker  # noqa: E402
 import pandas as pd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
@@ -217,8 +218,98 @@ def data_checks_section(results):
 # ---------------------------------------------------------------- parts
 
 
-def part2(log, emp):
-    return ["_Not yet built._"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+# Chart styling (single series, light surface)
+SERIES_COLOR = "#257de0"
+TEXT_PRIMARY = "#191919"
+TEXT_SECONDARY = "#666666"
+GRID_COLOR = "#e7e7e7"
+AXIS_COLOR = "#c2c2c2"
+
+
+def weekday_bar_chart(counts, name, title):
+    """Bar chart of a Monday-to-Sunday series of counts, saved to charts/."""
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.bar(counts.index, counts.values, width=0.7, color=SERIES_COLOR, zorder=2)
+    ax.set_title(title, loc="left", color=TEXT_PRIMARY, fontsize=12)
+    ax.set_ylabel("Login attempts", color=TEXT_SECONDARY)
+    ax.yaxis.set_major_formatter(
+        matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}")
+    )
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    ax.tick_params(colors=TEXT_SECONDARY, length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(AXIS_COLOR)
+    fig.tight_layout()
+    return save_chart(fig, name)
+
+
+def part2_basics(log, emp):
+    """Part 2: total attempts, failure rate, attempts by weekday, attempts per
+    employee per active day."""
+    lines = []
+
+    # a. Total login attempts
+    total = len(log)
+    lines += [f"**a. Total login attempts:** {total:,}", ""]
+
+    # b. Percentage of all logins that failed
+    failures = int((log["LoginSuccess"] == "Failure").sum())
+    pct_failed = round(failures / total * 100, 2)
+    lines += [
+        f"**b. Percentage of logins that failed:** {pct_failed:.2f}% "
+        f"({failures:,} of {total:,})",
+        "",
+    ]
+
+    # c. Attempts by day of week, Monday to Sunday
+    by_day = (
+        log["Date"].dt.dayofweek.value_counts()
+        .reindex(range(7), fill_value=0)
+        .sort_index()
+    )
+    by_day.index = WEEKDAYS
+    table = by_day.rename_axis("Day").reset_index(name="Attempts")
+    table["Attempts"] = table["Attempts"].map(lambda v: f"{v:,}")
+    table.loc[len(table)] = ["**Total**", f"**{int(by_day.sum()):,}**"]
+    chart = weekday_bar_chart(
+        by_day, "part2_logins_by_weekday.png", "Login attempts by day of week"
+    )
+    lines += ["**c. Login attempts by day of week:**", ""]
+    lines += md_table(table)
+    lines += [
+        "",
+        f"![Login attempts by day of week]({chart.relative_to(ROOT).as_posix()})",
+        "",
+    ]
+
+    # d. Average attempts per employee per active day (option 2: pooled,
+    #    employees only)
+    emp_log = log[log["UserName"].isin(emp["UserName"])]
+    user_days = emp_log.groupby(["UserName", "Date"]).size()
+    emp_attempts = int(user_days.sum())
+    n_user_days = len(user_days)
+    n_employees = user_days.index.get_level_values("UserName").nunique()
+    excluded = sorted(set(log["UserName"]) - set(emp["UserName"]))
+    avg = round(emp_attempts / n_user_days, 2)
+    lines += [
+        "**d. Average login attempts per employee per active day:** "
+        f"{avg:.2f}",
+        "",
+        "Definition: total login attempts by employees divided by the number of "
+        "employee-days with at least one attempt (successful or failed). An "
+        "employee-day is one username on one date. Only usernames in "
+        "employee_data.csv count as employees; "
+        f"excluded: {', '.join(excluded) if excluded else 'none'} "
+        f"({total - emp_attempts:,} attempts).",
+        "",
+        f"- Employee attempts: {emp_attempts:,}",
+        f"- Active employee-days: {n_user_days:,}",
+        f"- Employees with at least one attempt: {n_employees:,}",
+    ]
+    return lines
 
 
 def part3(log, emp):
@@ -270,7 +361,7 @@ def main():
     log, emp = load_data()
     results = sanity_checks(log, emp)
     sections = {
-        2: part2(log, emp),
+        2: part2_basics(log, emp),
         3: part3(log, emp),
         4: part4(log, emp),
         5: part5(log, emp),

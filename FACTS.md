@@ -61,7 +61,32 @@ Log usernames with no row in the employee file: 1
 
 ## Part 2: Basic questions
 
-_Not yet built._
+**a. Total login attempts:** 1,292,180
+
+**b. Percentage of logins that failed:** 19.85% (256,435 of 1,292,180)
+
+**c. Login attempts by day of week:**
+
+| Day | Attempts |
+|---|---|
+| Monday | 235,521 |
+| Tuesday | 252,117 |
+| Wednesday | 249,695 |
+| Thursday | 232,287 |
+| Friday | 240,374 |
+| Saturday | 59,952 |
+| Sunday | 22,234 |
+| **Total** | **1,292,180** |
+
+![Login attempts by day of week](charts/part2_logins_by_weekday.png)
+
+**d. Average login attempts per employee per active day:** 19.68
+
+Definition: total login attempts by employees divided by the number of employee-days with at least one attempt (successful or failed). An employee-day is one username on one date. Only usernames in employee_data.csv count as employees; excluded: Admin (1,277 attempts).
+
+- Employee attempts: 1,290,903
+- Active employee-days: 65,604
+- Employees with at least one attempt: 471
 
 ## Part 3: Employee analysis
 
