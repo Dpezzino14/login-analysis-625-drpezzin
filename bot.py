@@ -312,8 +312,89 @@ def part2_basics(log, emp):
     return lines
 
 
-def part3(log, emp):
-    return ["_Not yet built._"]
+def part3_employee_logins(log, emp):
+    """Every employee with their successful and failed login counts.
+
+    Employee file on the left, per-username log summary on the right, so all
+    employees are kept and non-employee usernames (Admin) drop out. A count is 0
+    only where the join shows the employee has no log rows at all.
+    """
+    summary = (
+        log.groupby("UserName")["LoginSuccess"]
+        .agg(
+            SuccessfulLogins=lambda s: int((s == "Success").sum()),
+            FailedLogins=lambda s: int((s == "Failure").sum()),
+        )
+        .reset_index()
+    )
+    joined = emp.merge(
+        summary, on="UserName", how="left", validate="one_to_one", indicator=True
+    )
+    no_logins = joined["_merge"] == "left_only"
+    for col in ("SuccessfulLogins", "FailedLogins"):
+        # No log rows for this employee means they logged in zero times.
+        joined.loc[no_logins, col] = 0
+        if joined[col].isna().any():
+            raise ValueError(f"Unexpected null in {col} after the join")
+        joined[col] = joined[col].astype("int64")
+
+    joined["EmployeeName"] = joined["FirstName"] + " " + joined["LastName"]
+    result = (
+        joined[["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]]
+        .sort_values(
+            ["SuccessfulLogins", "UserName"], ascending=[False, True], kind="mergesort"
+        )
+        .reset_index(drop=True)
+    )
+    if len(result) != len(emp):
+        raise ValueError(
+            f"employee_logins has {len(result)} rows, expected {len(emp)} employees"
+        )
+    path = write_csv(result, "employee_logins.csv")
+
+    active = int((~no_logins).sum())
+    non_emp = log.loc[~log["UserName"].isin(emp["UserName"])]
+    non_emp_fail = int((non_emp["LoginSuccess"] == "Failure").sum())
+    non_emp_succ = int((non_emp["LoginSuccess"] == "Success").sum())
+    total_fail = int((log["LoginSuccess"] == "Failure").sum())
+    total_succ = int((log["LoginSuccess"] == "Success").sum())
+    checks = pd.DataFrame(
+        [
+            ["Rows in employee_logins.csv", f"{len(result):,}", f"{len(emp):,} employees"],
+            ["Employees with at least one login", f"{active:,}", ""],
+            ["Employees with no logins (both counts 0)", f"{int(no_logins.sum()):,}", ""],
+            [
+                "Sum of SuccessfulLogins",
+                f"{int(result['SuccessfulLogins'].sum()):,}",
+                f"{total_succ:,} successes in log − {non_emp_succ:,} by non-employees",
+            ],
+            [
+                "Sum of FailedLogins",
+                f"{int(result['FailedLogins'].sum()):,}",
+                f"{total_fail:,} failures in log − {non_emp_fail:,} by non-employees",
+            ],
+        ],
+        columns=["Check", "Value", "Expected from"],
+    )
+    lines = [
+        "### Employee login counts",
+        "",
+        f"Saved as `{path.name}`: one row per employee, sorted by SuccessfulLogins "
+        "(highest first), then UserName. Employees with no log rows show 0 for "
+        "both counts. Usernames not in the employee file are not included.",
+        "",
+        f"**Row count: {len(result):,}**",
+        "",
+    ]
+    lines += md_table(checks)
+    return lines
+
+
+def part3_employee_analysis(log, emp):
+    """Part 3: employee analysis. Each piece is its own function."""
+    lines = []
+    lines += part3_employee_logins(log, emp)
+    return lines
 
 
 def part4(log, emp):
@@ -362,7 +443,7 @@ def main():
     results = sanity_checks(log, emp)
     sections = {
         2: part2_basics(log, emp),
-        3: part3(log, emp),
+        3: part3_employee_analysis(log, emp),
         4: part4(log, emp),
         5: part5(log, emp),
         6: part6(log, emp),

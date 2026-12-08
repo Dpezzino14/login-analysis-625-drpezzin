@@ -90,7 +90,19 @@ Definition: total login attempts by employees divided by the number of employee-
 
 ## Part 3: Employee analysis
 
-_Not yet built._
+### Employee login counts
+
+Saved as `employee_logins.csv`: one row per employee, sorted by SuccessfulLogins (highest first), then UserName. Employees with no log rows show 0 for both counts. Usernames not in the employee file are not included.
+
+**Row count: 1,474**
+
+| Check | Value | Expected from |
+|---|---|---|
+| Rows in employee_logins.csv | 1,474 | 1,474 employees |
+| Employees with at least one login | 471 |  |
+| Employees with no logins (both counts 0) | 1,003 |  |
+| Sum of SuccessfulLogins | 1,035,745 | 1,035,745 successes in log − 0 by non-employees |
+| Sum of FailedLogins | 255,158 | 256,435 failures in log − 1,277 by non-employees |
 
 ## Part 4: Data integrity
 
