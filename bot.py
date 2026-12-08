@@ -1731,8 +1731,351 @@ def part6_travel_distance(log, emp, mph=TRAVEL_MPH, min_miles=TRAVEL_MIN_MILES):
     return lines
 
 
-def part7(log, emp):
-    return ["_Not yet built._"]
+# Found during Part 7 exploration: a round-number coordinate in Kansas that
+# 20,000+ login rows share. The users and IPs at it are found from the data.
+DEFAULT_POINT = (38.0, -97.0)
+EXCLUDE_FOR_BASELINE = ("Admin", "EJeanneau51")
+PART6_THRESHOLDS = [(30, 0), (45, 0), (TRAVEL_MPH, TRAVEL_MIN_MILES), (150, 50)]
+SAME_MOMENT_WINDOWS = [(0, "Same second"), (60, "Within 60 seconds"), (600, "Within 10 minutes")]
+
+
+def default_point_rows(log, point=DEFAULT_POINT):
+    """Boolean mask of rows at `point`, and the usernames with any such row."""
+    at = (log["Latitude"] == point[0]) & (log["Longitude"] == point[1])
+    return at, sorted(log.loc[at, "UserName"].unique())
+
+
+def fail_rate(rows):
+    return float((rows["LoginSuccess"] == "Failure").mean()) if len(rows) else float("nan")
+
+
+def part7_group_users(log, at, group):
+    """One row per user of the group: where and when they log in."""
+    rows = []
+    for u in group:
+        mine = log["UserName"] == u
+        d, real = log[mine & at], log[mine & ~at]
+        days_d, days_r = set(d["Date"]), set(real["Date"])
+        rows.append([u, len(d) + len(real), len(d), len(d) / (len(d) + len(real)),
+                     len(days_d), len(days_r), len(days_d & days_r),
+                     fail_rate(d), fail_rate(real)])
+    t = pd.DataFrame(rows, columns=["UserName", "Attempts", "AtPoint", "Share", "DaysAtPoint",
+                                    "DaysElsewhere", "DaysBoth", "FailAtPoint", "FailElsewhere"])
+    if int(t["AtPoint"].sum()) != int(at.sum()):
+        raise ValueError("Group rows at the default point do not add up to the total")
+    t = t.sort_values(["AtPoint", "UserName"], ascending=[False, True], kind="mergesort")
+    table = pd.DataFrame({
+        "UserName": t["UserName"],
+        "Attempts": t["Attempts"].map(lambda v: f"{v:,}"),
+        "At point": t["AtPoint"].map(lambda v: f"{v:,}"),
+        "Share at point": t["Share"].map(lambda v: f"{v * 100:.1f}%"),
+        "Days at point": t["DaysAtPoint"],
+        "Days elsewhere": t["DaysElsewhere"],
+        "Days with both": t["DaysBoth"],
+        "Failure rate at point": t["FailAtPoint"].map(lambda v: f"{v * 100:.1f}%"),
+        "Failure rate elsewhere": t["FailElsewhere"].map(lambda v: f"{v * 100:.1f}%"),
+    })
+    return table, t
+
+
+def part7_default_ips(log, at):
+    """Every IP that maps to the default point, and whether it ever maps elsewhere."""
+    ips = sorted(log.loc[at, "IPAddress"].unique())
+    rows = log[log["IPAddress"].isin(ips)]
+    g = rows.groupby("IPAddress").agg(
+        Attempts=("LogEntry", "size"), Users=("UserName", "nunique"),
+        Coordinates=("Latitude", lambda s: len(rows.loc[s.index, ["Latitude", "Longitude"]].drop_duplicates())),
+        Elsewhere=("LogEntry", lambda s: int((~at[s.index]).sum())),
+    ).reset_index().sort_values(["Attempts", "IPAddress"], ascending=[False, True], kind="mergesort")
+    others = log[~log["IPAddress"].isin(ips)]
+    per_ip = others.groupby("IPAddress")[["Latitude", "Longitude"]].apply(lambda x: len(x.drop_duplicates()))
+    outside_users = sorted(set(rows["UserName"]) - set(log.loc[at, "UserName"]))
+    table = g.assign(Attempts=g["Attempts"].map(lambda v: f"{v:,}"))
+    table.columns = ["IPAddress", "Attempts", "Users", "Distinct coordinates", "Rows at another location"]
+    return table, {
+        "n_ips": len(ips), "n_elsewhere": int((g["Elsewhere"] > 0).sum()),
+        "other_ips": len(per_ip), "other_one_coord": int((per_ip == 1).sum()),
+        "outside_users": outside_users,
+    }
+
+
+def part7_label_mismatch(log, at, group):
+    """The group's other coordinates: the State label on their rows vs. the
+    label on other users' rows at the same coordinates."""
+    in_group = log["UserName"].isin(group)
+    real = log[in_group & ~at]
+    rows = []
+    for (ip, lat, lon), g in real.groupby(["IPAddress", "Latitude", "Longitude"], sort=True):
+        same = log[(log["Latitude"] == lat) & (log["Longitude"] == lon) & ~in_group]
+        lab = same["State"].value_counts().rename_axis("S").reset_index(name="n").sort_values(
+            ["n", "S"], ascending=[False, True], kind="mergesort")
+        rows.append([ip, f"{lat}, {lon}", ", ".join(sorted(set(g["State"]))), f"{len(g):,}",
+                     lab["S"].iloc[0] if len(lab) else "", f"{int(lab['n'].iloc[0]):,}" if len(lab) else "0",
+                     same["UserName"].nunique()])
+    table = pd.DataFrame(rows, columns=[
+        "IPAddress", "Coordinates", "Group's label", "Group's rows",
+        "Other users' label", "Other users' rows", "Other users"])
+    label_rows = log[log["State"].isin(set(log.loc[in_group, "State"]))]
+    return table, {
+        "labels": sorted(set(log.loc[in_group, "State"])),
+        "label_rows": len(label_rows),
+        "label_users": label_rows["UserName"].nunique(),
+        "label_outside": sorted(set(label_rows["UserName"]) - set(group)),
+    }
+
+
+def part7_failure_rates(log, at, group):
+    in_group = log["UserName"].isin(group)
+    others = log[~in_group]
+    rows = [
+        ("The group at the default point", log[at]),
+        ("The group at other coordinates", log[in_group & ~at]),
+        ("Everyone else", others),
+        (f"Everyone else, excluding {', '.join(EXCLUDE_FOR_BASELINE)}",
+         others[~others["UserName"].isin(EXCLUDE_FOR_BASELINE)]),
+    ]
+    return pd.DataFrame(
+        [[name, f"{len(r):,}", f"{fail_rate(r) * 100:.2f}%"] for name, r in rows],
+        columns=["Group", "Attempts", "Failure rate"],
+    )
+
+
+def part7_part6_effect(log, point=DEFAULT_POINT):
+    """Part 6 pairs at several thresholds, with and without the default point."""
+    _, pairs = us_login_pairs(log)
+    on_point = (
+        ((pairs["Latitude1"] == point[0]) & (pairs["Longitude1"] == point[1]))
+        | ((pairs["Latitude2"] == point[0]) & (pairs["Longitude2"] == point[1]))
+    )
+    moving = pairs["HoursElapsed"] > 0
+    rows = []
+    for mph, miles in PART6_THRESHOLDS:
+        f = moving & (pairs["ImpliedMPH"] > mph) & (pairs["DistanceMiles"] > miles)
+        label = f"> {mph} mph" + (f" and > {miles} miles" if miles else "")
+        if (mph, miles) == (TRAVEL_MPH, TRAVEL_MIN_MILES):
+            label += " (Part 6 rule)"
+        rows.append({
+            "Threshold": label, "Pairs": int(f.sum()), "OnPoint": int((f & on_point).sum()),
+            "Users": pairs.loc[f, "UserName"].nunique(),
+            "UsersLeft": pairs.loc[f & ~on_point, "UserName"].nunique(),
+        })
+    t = pd.DataFrame(rows)
+    table = pd.DataFrame({
+        "Threshold": t["Threshold"], "Pairs": t["Pairs"].map(lambda v: f"{v:,}"),
+        "Involving the default point": t["OnPoint"].map(lambda v: f"{v:,}"),
+        "Not involving it": (t["Pairs"] - t["OnPoint"]).map(lambda v: f"{v:,}"),
+        "Users": t["Users"], "Users left without those pairs": t["UsersLeft"],
+    })
+    return table, t, int((pairs["DistanceMiles"] > 0).sum()), int((on_point & (pairs["DistanceMiles"] > 0)).sum())
+
+
+def back_to_back_other_user(rows, seconds):
+    """Pairs of consecutive attempts on the same IP (in time order) made by two
+    different users within `seconds` of each other."""
+    r = rows.sort_values(["IPAddress", "LoginDateTime", "LogEntry"], kind="mergesort").reset_index(drop=True)
+    prev = r.shift(1)
+    gap = (r["LoginDateTime"] - prev["LoginDateTime"]).dt.total_seconds()
+    m = r["IPAddress"].eq(prev["IPAddress"]) & r["UserName"].ne(prev["UserName"]) & (gap <= seconds)
+    return r[m], prev[m]
+
+
+def part7_same_moment(log, at, group):
+    """Two users of the group on the same default IP at (nearly) the same moment,
+    compared with the group's own other IPs."""
+    in_group = log["UserName"].isin(group)
+    point_rows, other_rows = log[at], log[in_group & ~at]
+    table_rows, same_second = [], None
+    for seconds, label in SAME_MOMENT_WINDOWS:
+        a, a_prev = back_to_back_other_user(point_rows, seconds)
+        b, _ = back_to_back_other_user(other_rows, seconds)
+        if seconds == 0:
+            same_second = (a, a_prev)
+        table_rows.append([
+            label,
+            f"{len(a):,}", a["IPAddress"].nunique(), a["Date"].nunique(),
+            f"{len(a) / len(point_rows) * 1000:.1f}",
+            f"{len(b):,}", f"{len(b) / len(other_rows) * 1000:.1f}" if len(other_rows) else "",
+        ])
+    table = pd.DataFrame(table_rows, columns=[
+        "Window", "Default IPs: pairs", "IPs", "Days", "Per 1,000 attempts",
+        "Group's other IPs: pairs", "Per 1,000 attempts (other IPs)"])
+
+    a, a_prev = same_second
+    examples = pd.DataFrame({
+        "IPAddress": a["IPAddress"].to_numpy(),
+        "LoginDateTime": a["LoginDateTime"].dt.strftime("%Y-%m-%d %H:%M:%S").to_numpy(),
+        "First user": a_prev["UserName"].to_numpy(), "First outcome": a_prev["LoginSuccess"].to_numpy(),
+        "Second user": a["UserName"].to_numpy(), "Second outcome": a["LoginSuccess"].to_numpy(),
+    })
+    minute = point_rows["LoginDateTime"].dt.floor("min")
+    users_per_min = point_rows.groupby([point_rows["IPAddress"], minute])["UserName"].nunique()
+    ips_per_second = point_rows.groupby(["UserName", "LoginDateTime"])["IPAddress"].nunique()
+    mine = log[in_group]
+    both = mine.groupby([mine["UserName"], mine["LoginDateTime"].dt.floor("min")]).apply(
+        lambda g: at[g.index].nunique(), include_groups=False)
+    facts = {
+        "min_two_users": int((users_per_min >= 2).sum()), "ip_minutes": len(users_per_min),
+        "max_users_min": int(users_per_min.max()),
+        "user_two_ips_second": int((ips_per_second > 1).sum()),
+        "user_both_minute": int((both > 1).sum()),
+        "point_rows": len(point_rows), "other_rows": len(other_rows),
+    }
+    return table, examples, facts
+
+
+def part7_effect_chart(t, name):
+    """Stacked bars: Part 6 pairs at each threshold, split by whether they
+    involve the default point."""
+    labels = [lab.replace(" and ", "\nand ").replace(" (Part 6 rule)", "\n(Part 6 rule)")
+              for lab in t["Threshold"]]
+    x = list(range(len(t)))
+    off = (t["Pairs"] - t["OnPoint"]).tolist()
+    on = t["OnPoint"].tolist()
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    plt.rcParams["hatch.linewidth"] = 1.2
+    ax.bar(x, off, 0.6, color=SERIES_COLOR, zorder=2, label="Not involving the default point")
+    ax.bar(x, on, 0.6, bottom=off, color=CONTEXT_COLOR, hatch="///", edgecolor="white",
+           linewidth=0, zorder=2, label=f"Involving {DEFAULT_POINT[0]}, {DEFAULT_POINT[1]}")
+    top = max(t["Pairs"])
+    for xi, a, b in zip(x, off, on):
+        if a:
+            ax.text(xi, a / 2, f"{a:,}", ha="center", va="center", color="white", fontsize=9, zorder=3)
+        if b and b >= top * 0.08:
+            ax.text(xi, a + b / 2, f"{b:,}", ha="center", va="center", color=TEXT_PRIMARY, fontsize=9,
+                    zorder=3, bbox=dict(boxstyle="square,pad=0.15", facecolor=CONTEXT_COLOR, edgecolor="none"))
+        elif b:  # segment too thin to hold its label: label it beside the bar
+            ax.annotate(f"{b:,} involving the point", xy=(xi + 0.3, a + b / 2), xytext=(4, 0),
+                        textcoords="offset points", ha="left", va="center", color=TEXT_SECONDARY,
+                        fontsize=8, zorder=3)
+        ax.annotate(f"{a + b:,} pairs", xy=(xi, a + b), xytext=(0, 3), textcoords="offset points",
+                    ha="center", va="bottom", color=TEXT_PRIMARY, fontsize=9)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels)
+    ax.set_ylim(0, top * 1.15)
+    ax.set_title("Part 6 travel pairs at each threshold, with and without the default point",
+                 loc="left", color=TEXT_PRIMARY, fontsize=12)
+    ax.set_ylabel("Flagged pairs", color=TEXT_SECONDARY)
+    ax.grid(axis="y", color=GRID_COLOR, linewidth=0.8, zorder=0)
+    ax.tick_params(colors=TEXT_SECONDARY, length=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(AXIS_COLOR)
+    ax.legend(loc="upper right", frameon=False, labelcolor=TEXT_SECONDARY, fontsize=9)
+    fig.tight_layout()
+    return save_chart(fig, name)
+
+
+def part7_exploration(log, emp):
+    """Part 7: a shared default location (DEFAULT_POINT) used by a closed group
+    of users, and what it does to the Part 6 travel test."""
+    at, group = default_point_rows(log)
+    in_group = log["UserName"].isin(group)
+    users_table, _ = part7_group_users(log, at, group)
+    ip_table, ip_facts = part7_default_ips(log, at)
+    label_table, label_facts = part7_label_mismatch(log, at, group)
+    fail_table = part7_failure_rates(log, at, group)
+    effect_table, effect, moved, moved_on_point = part7_part6_effect(log)
+    moment_table, examples, mf = part7_same_moment(log, at, group)
+    chart = part7_effect_chart(effect, "part7_default_point_effect.png")
+    if ip_facts["n_elsewhere"]:
+        raise ValueError("A default-point IP maps to another location; review Table 2")
+
+    group_emp = emp[emp["UserName"].isin(group)]
+    lat, lon = DEFAULT_POINT
+    pt = log[at]
+    switch = log[in_group & (log["Country"] == TRAVEL_COUNTRY)].sort_values(
+        ["UserName", "LoginDateTime", "LogEntry"], kind="mergesort")
+    flag = at[switch.index]
+    prev_flag, prev_user, prev_date = flag.shift(1), switch["UserName"].shift(1), switch["Date"].shift(1)
+    changes = (switch["UserName"] == prev_user) & (flag != prev_flag)
+    same_day_changes = int((changes & (switch["Date"] == prev_date)).sum())
+
+    lines = [
+        "### A shared default location",
+        "",
+        f"{len(pt):,} login rows sit at exactly {lat}, {lon}, a round-number point in "
+        f"Kansas. They come from {len(group):,} usernames ({len(group_emp):,} in the "
+        f"employee file, {int(group_emp['EndDate'].isna().sum()):,} with a blank EndDate), "
+        f"on {pt['Date'].nunique():,} dates from {pt['Date'].min():%Y-%m-%d} to "
+        f"{pt['Date'].max():%Y-%m-%d}. The group is every username with at least one "
+        "row at this point.",
+        "",
+        "**The group's users.** Days at point / elsewhere = dates with at least one "
+        "attempt at / not at the point.",
+        "",
+    ]
+    lines += md_table(users_table)
+    lines += [
+        "",
+        f"- Switches between the point and other coordinates (consecutive U.S. logins "
+        f"of the same user): {int(changes.sum()):,}; within the same day: {same_day_changes:,}",
+        "",
+        "**IP addresses at the point.**",
+        "",
+        f"- IPs that map to {lat}, {lon}: {ip_facts['n_ips']:,}; of these, ever at "
+        f"another location: {ip_facts['n_elsewhere']:,}",
+        f"- Users of these IPs outside the group: {len(ip_facts['outside_users']):,}",
+        f"- All other IPs: {ip_facts['other_ips']:,}, of which map to exactly one "
+        f"coordinate: {ip_facts['other_one_coord']:,}",
+        "",
+    ]
+    lines += md_table(ip_table)
+    lines += [
+        "",
+        "**State label vs. coordinates.** The group's rows at other coordinates, "
+        "compared with other users' rows at the same coordinates (most common label).",
+        "",
+    ]
+    lines += md_table(label_table)
+    lines += [
+        "",
+        f"- State labels on the group's rows: {', '.join(label_facts['labels'])}. Rows in "
+        f"the whole log with that label: {label_facts['label_rows']:,}, from "
+        f"{label_facts['label_users']:,} usernames; outside the group: "
+        f"{len(label_facts['label_outside']):,}",
+        "",
+        "**Failure rates.**",
+        "",
+    ]
+    lines += md_table(fail_table)
+    lines += [
+        "",
+        "**Effect on Part 6.** Same pairs and rules as Part 6 (U.S. logins, all "
+        "attempts). A pair involves the point if either login is at it. "
+        f"Pairs with any distance > 0: {moved:,}, of which involve the point: "
+        f"{moved_on_point:,}.",
+        "",
+    ]
+    lines += md_table(effect_table)
+    lines += [
+        "",
+        f"![Part 6 travel pairs at each threshold, with and without the default "
+        f"point]({chart.relative_to(ROOT).as_posix()})",
+        "",
+        "**Two users on the same IP at the same moment.** Each IP's attempts in time "
+        "order; a pair is two consecutive attempts by different users of the group "
+        "within the window. Compared with the group's own other IPs, scaled per "
+        f"1,000 attempts ({mf['point_rows']:,} attempts at the point, "
+        f"{mf['other_rows']:,} at other coordinates).",
+        "",
+    ]
+    lines += md_table(moment_table)
+    lines += [
+        "",
+        "Same-second pairs on a default IP:",
+        "",
+    ]
+    lines += md_table(examples) if len(examples) else ["_None._"]
+    lines += [
+        "",
+        f"- Default-IP minutes with 2 or more of the group's users: "
+        f"{mf['min_two_users']:,} of {mf['ip_minutes']:,}; most users in one minute "
+        f"on one IP: {mf['max_users_min']:,}",
+        f"- Same user on 2 or more default IPs in the same second: {mf['user_two_ips_second']:,}",
+        f"- Same user at the point and at other coordinates in the same minute: "
+        f"{mf['user_both_minute']:,}",
+    ]
+    return lines
 
 
 # ---------------------------------------------------------------- FACTS.md
@@ -1769,7 +2112,7 @@ def main():
         4: part4_data_integrity(log, emp),
         5: part5_holidays_all(log, emp),
         6: part6_travel_distance(log, emp),
-        7: part7(log, emp),
+        7: part7_exploration(log, emp),
     }
     write_facts(data_checks_section(results), sections)
     print(f"Wrote {FACTS_PATH.name}")

@@ -5128,4 +5128,97 @@ The 477 pairs with no time elapsed cannot be drawn on the log-scale time axis; a
 
 ## Part 7: Find something on your own
 
-_Not yet built._
+### A shared default location
+
+20,814 login rows sit at exactly 38.0, -97.0, a round-number point in Kansas. They come from 12 usernames (12 in the employee file, 12 with a blank EndDate), on 191 dates from 2022-05-02 to 2022-11-30. The group is every username with at least one row at this point.
+
+**The group's users.** Days at point / elsewhere = dates with at least one attempt at / not at the point.
+
+| UserName | Attempts | At point | Share at point | Days at point | Days elsewhere | Days with both | Failure rate at point | Failure rate elsewhere |
+|---|---|---|---|---|---|---|---|---|
+| AFysh87 | 6,724 | 5,225 | 77.7% | 110 | 34 | 0 | 8.4% | 8.0% |
+| GSparsholt49 | 4,213 | 3,151 | 74.8% | 99 | 32 | 0 | 10.7% | 10.5% |
+| IGhelardoni30 | 3,056 | 2,474 | 81.0% | 110 | 30 | 0 | 6.1% | 6.9% |
+| RCorbridge23 | 2,239 | 1,540 | 68.8% | 97 | 40 | 0 | 10.1% | 8.2% |
+| MSwithenby12 | 1,866 | 1,356 | 72.7% | 105 | 42 | 0 | 6.0% | 7.8% |
+| HGrimestone38 | 1,668 | 1,330 | 79.7% | 98 | 28 | 0 | 6.6% | 6.8% |
+| AResdale88 | 1,620 | 1,167 | 72.0% | 103 | 40 | 0 | 28.1% | 28.5% |
+| DGrose49 | 1,377 | 1,069 | 77.6% | 102 | 33 | 0 | 12.7% | 11.0% |
+| LEvennett22 | 1,473 | 1,031 | 70.0% | 98 | 42 | 0 | 52.4% | 55.7% |
+| EBillanie6 | 1,415 | 951 | 67.2% | 93 | 43 | 0 | 26.7% | 21.3% |
+| FTrask86 | 1,325 | 875 | 66.0% | 88 | 49 | 0 | 15.3% | 12.7% |
+| BRenfield29 | 918 | 645 | 70.3% | 85 | 45 | 0 | 20.0% | 17.9% |
+
+- Switches between the point and other coordinates (consecutive U.S. logins of the same user): 660; within the same day: 0
+
+**IP addresses at the point.**
+
+- IPs that map to 38.0, -97.0: 13; of these, ever at another location: 0
+- Users of these IPs outside the group: 0
+- All other IPs: 825, of which map to exactly one coordinate: 825
+
+| IPAddress | Attempts | Users | Distinct coordinates | Rows at another location |
+|---|---|---|---|---|
+| 70.208.1.120 | 1,977 | 12 | 1 | 0 |
+| 64.134.169.208 | 1,971 | 12 | 1 | 0 |
+| 64.134.191.231 | 1,958 | 12 | 1 | 0 |
+| 166.147.99.181 | 1,833 | 11 | 1 | 0 |
+| 64.134.96.188 | 1,723 | 12 | 1 | 0 |
+| 107.107.58.139 | 1,697 | 12 | 1 | 0 |
+| 166.147.102.47 | 1,696 | 12 | 1 | 0 |
+| 166.175.188.242 | 1,656 | 12 | 1 | 0 |
+| 143.48.140.178 | 1,592 | 12 | 1 | 0 |
+| 174.251.19.124 | 1,568 | 12 | 1 | 0 |
+| 64.134.174.105 | 1,543 | 12 | 1 | 0 |
+| 172.56.9.221 | 1,429 | 12 | 1 | 0 |
+| 209.220.64.20 | 171 | 1 | 1 | 0 |
+
+**State label vs. coordinates.** The group's rows at other coordinates, compared with other users' rows at the same coordinates (most common label).
+
+| IPAddress | Coordinates | Group's label | Group's rows | Other users' label | Other users' rows | Other users |
+|---|---|---|---|---|---|---|
+| 104.145.127.20 | 40.11099243, -88.24069977 | Kansas | 1,149 | Illinois | 304 | 2 |
+| 104.145.127.22 | 40.11199951, -88.2365036 | Kansas | 1,496 | Illinois | 1,507 | 4 |
+| 104.145.127.24 | 40.11199951, -88.2365036 | Kansas | 1,344 | Illinois | 1,507 | 4 |
+| 104.145.127.25 | 40.11099243, -88.24069977 | Kansas | 1,347 | Illinois | 304 | 2 |
+| 104.145.127.26 | 40.11099243, -88.24069977 | Kansas | 1,744 | Illinois | 304 | 2 |
+
+- State labels on the group's rows: Kansas. Rows in the whole log with that label: 27,894, from 12 usernames; outside the group: 0
+
+**Failure rates.**
+
+| Group | Attempts | Failure rate |
+|---|---|---|
+| The group at the default point | 20,814 | 13.33% |
+| The group at other coordinates | 7,080 | 14.19% |
+| Everyone else | 1,264,286 | 19.98% |
+| Everyone else, excluding Admin, EJeanneau51 | 1,252,483 | 19.38% |
+
+**Effect on Part 6.** Same pairs and rules as Part 6 (U.S. logins, all attempts). A pair involves the point if either login is at it. Pairs with any distance > 0: 41,205, of which involve the point: 660.
+
+| Threshold | Pairs | Involving the default point | Not involving it | Users | Users left without those pairs |
+|---|---|---|---|---|---|
+| > 30 mph | 255 | 196 | 59 | 14 | 2 |
+| > 45 mph | 102 | 52 | 50 | 8 | 1 |
+| > 60 mph and > 25 miles (Part 6 rule) | 47 | 1 | 46 | 2 | 1 |
+| > 150 mph and > 50 miles | 12 | 0 | 12 | 1 | 1 |
+
+![Part 6 travel pairs at each threshold, with and without the default point](charts/part7_default_point_effect.png)
+
+**Two users on the same IP at the same moment.** Each IP's attempts in time order; a pair is two consecutive attempts by different users of the group within the window. Compared with the group's own other IPs, scaled per 1,000 attempts (20,814 attempts at the point, 7,080 at other coordinates).
+
+| Window | Default IPs: pairs | IPs | Days | Per 1,000 attempts | Group's other IPs: pairs | Per 1,000 attempts (other IPs) |
+|---|---|---|---|---|---|---|
+| Same second | 1 | 1 | 1 | 0.0 | 1 | 0.1 |
+| Within 60 seconds | 210 | 12 | 74 | 10.1 | 50 | 7.1 |
+| Within 10 minutes | 1,247 | 12 | 115 | 59.9 | 383 | 54.1 |
+
+Same-second pairs on a default IP:
+
+| IPAddress | LoginDateTime | First user | First outcome | Second user | Second outcome |
+|---|---|---|---|---|---|
+| 107.107.58.139 | 2022-11-29 15:39:11 | AFysh87 | Success | GSparsholt49 | Success |
+
+- Default-IP minutes with 2 or more of the group's users: 99 of 18,619; most users in one minute on one IP: 2
+- Same user on 2 or more default IPs in the same second: 0
+- Same user at the point and at other coordinates in the same minute: 0
