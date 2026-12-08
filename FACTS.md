@@ -4773,6 +4773,77 @@ As of 2022-12-01: employees who are not terminated, have at least one successful
 | AFilon70 | 2022-08-16 | 107 |
 | EJeanneau51 | 2022-10-17 | 45 |
 
+### Login attempts with no matching employee
+
+Log rows whose UserName does not appear in employee_data.csv (exact match). Log joined to employee usernames with a left join; rows the join could not match are kept.
+
+**Attempts with no matching username: 1,277**
+
+| UserName | Attempts |
+|---|---|
+| Admin | 1,277 |
+
+**Succeeded vs. failed:**
+
+| Outcome | Attempts |
+|---|---|
+| Success | 0 |
+| Failure | 1,277 |
+| **Total** | **1,277** |
+
+**Failures by country** (42 countries, sorted by failures (highest first), then Country; they add up to 1,277):
+
+| Country | Failures |
+|---|---|
+| China | 220 |
+| Canada | 168 |
+| Germany | 159 |
+| United Kingdom | 96 |
+| Taiwan | 63 |
+| Australia | 56 |
+| Hong Kong S.A.R. | 55 |
+| South Korea | 51 |
+| Netherlands | 42 |
+| Italy | 40 |
+| India | 39 |
+| Japan | 32 |
+| Belgium | 31 |
+| Colombia | 21 |
+| Switzerland | 20 |
+| Israel | 18 |
+| Mexico | 17 |
+| Spain | 16 |
+| Thailand | 13 |
+| Turkey | 13 |
+| Sweden | 10 |
+| France | 9 |
+| New Zealand | 9 |
+| Austria | 8 |
+| Finland | 6 |
+| Russia | 6 |
+| Brazil | 5 |
+| Greece | 5 |
+| Kenya | 5 |
+| Malaysia | 5 |
+| Norway | 5 |
+| Trinidad and Tobago | 5 |
+| Bahamas | 4 |
+| Costa Rica | 4 |
+| Czechia | 4 |
+| Guatemala | 4 |
+| Ireland | 4 |
+| Uruguay | 4 |
+| Chile | 2 |
+| Denmark | 1 |
+| Philippines | 1 |
+| Vietnam | 1 |
+
+- Dates: 2022-05-01 to 2022-11-30, on 191 different days.
+- Distinct IP addresses: 330.
+- No unmatched failures came from: United States, North Korea.
+- Countries in this table whose count equals that country's total attempts in the whole log: 42 of 42.
+- Attempts from outside the United States in the whole log: 9,721 = 8,444 from North Korea + 1,277 from elsewhere with no matching employee + 0 other.
+
 ## Part 4: Data integrity
 
 _Not yet built._

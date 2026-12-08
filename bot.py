@@ -647,6 +647,103 @@ def part3_inactive_employees(log, emp, as_of=INACTIVE_AS_OF, threshold=INACTIVE_
     return lines
 
 
+def part3_unmatched_logins(log, emp):
+    """Login attempts whose UserName is not in the employee file: count,
+    success vs. failure, and failures by country.
+
+    Log on the left, employee usernames on the right; keep the rows the join
+    could not match (anti-join).
+    """
+    joined = log.merge(
+        emp[["UserName"]], on="UserName", how="left",
+        validate="many_to_one", indicator=True,
+    )
+    unmatched = joined[joined["_merge"] == "left_only"]
+    total = len(unmatched)
+
+    by_user = (
+        unmatched["UserName"].value_counts()
+        .rename_axis("UserName").reset_index(name="Attempts")
+        .sort_values(["Attempts", "UserName"], ascending=[False, True], kind="mergesort")
+    )
+    succ = int((unmatched["LoginSuccess"] == "Success").sum())
+    fail = int((unmatched["LoginSuccess"] == "Failure").sum())
+    if succ + fail != total:
+        raise ValueError("Unmatched successes + failures do not equal the total")
+
+    failures = unmatched[unmatched["LoginSuccess"] == "Failure"]
+    by_country = (
+        failures["Country"].value_counts()
+        .rename_axis("Country").reset_index(name="Failures")
+        .sort_values(["Failures", "Country"], ascending=[False, True], kind="mergesort")
+        .reset_index(drop=True)
+    )
+    if int(by_country["Failures"].sum()) != fail:
+        raise ValueError("Failures by country do not add up to total failures")
+
+    # Context facts: how these countries look in the log as a whole.
+    log_country = log["Country"].value_counts()
+    n_whole = int(
+        (by_country["Failures"].values
+         == log_country.reindex(by_country["Country"]).values).sum()
+    )
+    absent = [c for c in ("United States", "North Korea")
+              if c not in set(failures["Country"])]
+    non_us = log[log["Country"] != "United States"]
+    non_us_nk = int((non_us["Country"] == "North Korea").sum())
+    non_us_unmatched = int(
+        ((non_us["Country"] != "North Korea")
+         & ~non_us["UserName"].isin(emp["UserName"])).sum()
+    )
+
+    fmt = lambda v: f"{v:,}"  # noqa: E731
+    lines = [
+        "",
+        "### Login attempts with no matching employee",
+        "",
+        "Log rows whose UserName does not appear in employee_data.csv (exact "
+        "match). Log joined to employee usernames with a left join; rows the "
+        "join could not match are kept.",
+        "",
+        f"**Attempts with no matching username: {total:,}**",
+        "",
+    ]
+    lines += md_table(by_user.assign(Attempts=by_user["Attempts"].map(fmt)))
+    lines += [
+        "",
+        "**Succeeded vs. failed:**",
+        "",
+    ]
+    lines += md_table(pd.DataFrame(
+        [["Success", fmt(succ)], ["Failure", fmt(fail)], ["**Total**", f"**{total:,}**"]],
+        columns=["Outcome", "Attempts"],
+    ))
+    lines += [
+        "",
+        f"**Failures by country** ({len(by_country):,} countries, sorted by "
+        "failures (highest first), then Country; they add up to "
+        f"{int(by_country['Failures'].sum()):,}):",
+        "",
+    ]
+    lines += md_table(by_country.assign(Failures=by_country["Failures"].map(fmt)))
+    lines += [
+        "",
+        f"- Dates: {unmatched['Date'].min():%Y-%m-%d} to "
+        f"{unmatched['Date'].max():%Y-%m-%d}, on "
+        f"{unmatched['Date'].nunique():,} different days.",
+        f"- Distinct IP addresses: {unmatched['IPAddress'].nunique():,}.",
+        f"- No unmatched failures came from: "
+        f"{', '.join(absent) if absent else 'none'}.",
+        f"- Countries in this table whose count equals that country's total "
+        f"attempts in the whole log: {n_whole:,} of {len(by_country):,}.",
+        f"- Attempts from outside the United States in the whole log: "
+        f"{len(non_us):,} = {non_us_nk:,} from North Korea + "
+        f"{non_us_unmatched:,} from elsewhere with no matching employee + "
+        f"{len(non_us) - non_us_nk - non_us_unmatched:,} other.",
+    ]
+    return lines
+
+
 def part3_employee_analysis(log, emp):
     """Part 3: employee analysis. Each piece is its own function."""
     lines = []
@@ -654,6 +751,7 @@ def part3_employee_analysis(log, emp):
     lines += part3_failure_rates(log, emp)
     lines += part3_post_termination_logins(log, emp)
     lines += part3_inactive_employees(log, emp)
+    lines += part3_unmatched_logins(log, emp)
     return lines
 
 
