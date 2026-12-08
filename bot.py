@@ -8,6 +8,7 @@ NETID = "drpezzin"
 
 import argparse
 import hashlib
+import math
 import sys
 from pathlib import Path
 
@@ -512,6 +513,13 @@ def part3_failure_rates(log, emp, top_n=15):
     return lines
 
 
+def post_termination_rows(joined):
+    """Log rows (joined to employees) dated one day or more after EndDate.
+    Rows with a blank EndDate are removed before any comparison."""
+    with_end = joined[joined["EndDate"].notna()]
+    return with_end[with_end["EndDate"] < with_end["Date"]].copy()
+
+
 def part3_post_termination_logins(log, emp):
     """Every login dated one day or more after the employee's EndDate.
 
@@ -521,7 +529,7 @@ def part3_post_termination_logins(log, emp):
     joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
     has_end = joined["EndDate"].notna()
     with_end = joined[has_end]
-    after = with_end[with_end["EndDate"] < with_end["Date"]].copy()
+    after = post_termination_rows(joined)
     on_end_day = int((with_end["EndDate"] == with_end["Date"]).sum())
 
     after["EmployeeName"] = after["FirstName"] + " " + after["LastName"]
@@ -592,19 +600,10 @@ INACTIVE_AS_OF = pd.Timestamp("2022-12-01")
 INACTIVE_DAYS = 30
 
 
-def part3_inactive_employees(log, emp, as_of=INACTIVE_AS_OF, threshold=INACTIVE_DAYS):
-    """Not-terminated employees with a login in the data whose last successful
-    login is `threshold` or more days before `as_of`.
-
-    Not terminated = blank EndDate, or EndDate after the as-of date.
-    A login = a successful attempt (failed attempts do not count).
-    """
-    joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
-    n_in_log = joined["UserName"].nunique()
+def inactive_employee_rows(joined, as_of=INACTIVE_AS_OF, threshold=INACTIVE_DAYS):
+    """From log rows joined to employees: (not-terminated rows, last successful
+    login per user, users whose last successful login is >= threshold days old)."""
     active = joined[joined["EndDate"].isna() | (joined["EndDate"] > as_of)]
-    n_active = active["UserName"].nunique()
-    n_future_end = active.loc[active["EndDate"].notna(), "UserName"].nunique()
-
     last = (
         active[active["LoginSuccess"] == "Success"]
         .groupby("UserName")["Date"].max()
@@ -617,6 +616,21 @@ def part3_inactive_employees(log, emp, as_of=INACTIVE_AS_OF, threshold=INACTIVE_
         .sort_values(["TimeToLogin", "UserName"], ascending=[False, True], kind="mergesort")
         .reset_index(drop=True)
     )
+    return active, last, inactive
+
+
+def part3_inactive_employees(log, emp, as_of=INACTIVE_AS_OF, threshold=INACTIVE_DAYS):
+    """Not-terminated employees with a login in the data whose last successful
+    login is `threshold` or more days before `as_of`.
+
+    Not terminated = blank EndDate, or EndDate after the as-of date.
+    A login = a successful attempt (failed attempts do not count).
+    """
+    joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
+    n_in_log = joined["UserName"].nunique()
+    active, last, inactive = inactive_employee_rows(joined, as_of, threshold)
+    n_active = active["UserName"].nunique()
+    n_future_end = active.loc[active["EndDate"].notna(), "UserName"].nunique()
     table = inactive.assign(
         LastLoginDate=inactive["LastLoginDate"].dt.strftime("%Y-%m-%d")
     )[["UserName", "LastLoginDate", "TimeToLogin"]]
@@ -844,10 +858,388 @@ def part4_log_entry_gaps(log):
     return lines
 
 
+GAP_WINDOW_ROWS = 250      # rows on each side of a gap used for local shares
+GAP_TOP_N = 15             # rows in the gap-neighbor table
+GAP_HOUR_NAMES = 3         # top names from the gap-neighbor table checked by hour
+GAP_NEAR_MINUTES = 10      # "close to a gap" in the flagged-account table
+BURST_SPLIT_DAYS = 14      # gap dates further apart than this start a new burst
+BONFERRONI_ALPHA = 0.05
+
+
+def poisson_tail(k, lam):
+    """P(X >= k) for X ~ Poisson(lam)."""
+    if k <= 0:
+        return 1.0
+    term, cdf = math.exp(-lam), 0.0
+    for j in range(int(k)):
+        cdf += term
+        term *= lam / (j + 1)
+    return max(0.0, 1.0 - cdf)
+
+
+def binomial_tail(k, n, p):
+    """P(X >= k) for X ~ Binomial(n, p)."""
+    return sum(math.comb(n, j) * p ** j * (1 - p) ** (n - j) for j in range(int(k), n + 1))
+
+
+def gap_context(log):
+    """Log sorted by LogEntry, the row positions just before each gap, and the
+    gap dates. A gap lies between sorted rows i and i + 1."""
+    s = log.sort_values("LogEntry", kind="mergesort").reset_index(drop=True)
+    step = s["LogEntry"].diff().to_numpy()[1:]
+    before = pd.Series(range(len(step)))[step > 1].to_numpy()
+    neighbors = pd.concat([s.iloc[before], s.iloc[before + 1]])
+    gap_dates = sorted(set(neighbors["Date"]))
+    return {"sorted": s, "before": before, "neighbors": neighbors, "gap_dates": gap_dates}
+
+
+def part4_gap_neighbors(log, ctx, top_n=GAP_TOP_N, window=GAP_WINDOW_ROWS):
+    """Approach 1: how often each username is the row just before or just after
+    a gap, compared with its share of the rows around that gap."""
+    s, before = ctx["sorted"], ctx["before"]
+    users = s["UserName"].to_numpy()
+    observed, expected, both, exp_both = {}, {}, {}, {}
+    for i in before:
+        lo, hi = max(0, i - window + 1), min(len(s), i + 1 + window)
+        nearby = pd.Series(list(users[lo:i]) + list(users[i + 2:hi]))
+        shares = nearby.value_counts(normalize=True).sort_index()
+        prev_u, next_u = users[i], users[i + 1]
+        for u in (prev_u, next_u):
+            observed[u] = observed.get(u, 0) + 1
+        if prev_u == next_u:
+            both[prev_u] = both.get(prev_u, 0) + 1
+        for u, sh in shares.items():
+            expected[u] = expected.get(u, 0.0) + 2 * sh
+            exp_both[u] = exp_both.get(u, 0.0) + sh * sh
+
+    attempts = log["UserName"].value_counts()
+    t = pd.DataFrame({"UserName": sorted(observed)})
+    t["NextToGap"] = t["UserName"].map(observed)
+    t["Expected"] = t["UserName"].map(expected).fillna(0.0)
+    t["Excess"] = t["NextToGap"] - t["Expected"]
+    t["Ratio"] = t["NextToGap"] / t["Expected"]
+    t["P"] = [poisson_tail(k, lam) for k, lam in zip(t["NextToGap"], t["Expected"])]
+    t["BothSides"] = t["UserName"].map(both).fillna(0).astype("int64")
+    t["Attempts"] = t["UserName"].map(attempts)
+    t = t.sort_values(
+        ["Excess", "P", "UserName"], ascending=[False, True, True], kind="mergesort"
+    ).reset_index(drop=True)
+    top = t.head(top_n)
+
+    same_adj = users[:-1] == users[1:]
+    gaps_same = int(same_adj[before].sum())
+    threshold = BONFERRONI_ALPHA / len(t)
+    table = pd.DataFrame({
+        "UserName": top["UserName"],
+        "Next to a gap": top["NextToGap"],
+        "Expected": top["Expected"].map(lambda v: f"{v:.2f}"),
+        "Excess": top["Excess"].map(lambda v: f"{v:+.2f}"),
+        "Ratio": top["Ratio"].map(lambda v: f"{v:.2f}"),
+        "P": top["P"].map(lambda v: f"{v:.4f}"),
+        "Both sides": top["BothSides"],
+        "Attempts": top["Attempts"].map(lambda v: f"{v:,}"),
+    })
+    lines = [
+        "",
+        "### Who sits next to the gaps",
+        "",
+        "Method: for each gap, the log row just before it and the row just after "
+        "it (in LogEntry order) are its neighbors. Expected = for each gap, 2 × "
+        "the username's share of the rows within "
+        f"{window} rows on each side of the gap (the two neighbors excluded), "
+        "summed over all gaps. P = probability of at least that many "
+        "neighbor appearances by chance (Poisson). Sorted by Excess (Next to a "
+        "gap − Expected, highest first), then P, then UserName.",
+        "",
+        f"- Gaps: {len(before):,}; neighbor rows: {2 * len(before):,}; usernames "
+        f"next to at least one gap: {len(t):,}",
+        f"- Multiple-test threshold for P ({BONFERRONI_ALPHA} ÷ {len(t):,} "
+        f"usernames, Bonferroni): {threshold:.6f}",
+        f"- Same username on both sides of a gap: {gaps_same:,} of {len(before):,} "
+        f"gaps ({gaps_same / len(before) * 100:.2f}%); expected from local "
+        f"shares: {sum(exp_both.values()):.2f}; share of all consecutive row "
+        f"pairs in the log with the same username: {same_adj.mean() * 100:.2f}%",
+        "",
+        f"Top {len(top)}:",
+        "",
+    ]
+    lines += md_table(table)
+    return lines, list(top["UserName"])
+
+
+def part4_gap_hour_activity(log, ctx, names):
+    """Approach 3: each user's attempts in the date-hours that contain gap
+    neighbors, compared with that user's own usual rate for the same weekday
+    and hour on dates without gaps."""
+    gap_dates = set(ctx["gap_dates"])
+    nb = ctx["neighbors"]
+    cells = (
+        pd.DataFrame({"Date": nb["Date"].to_numpy(), "Hour": nb["LoginDateTime"].dt.hour.to_numpy()})
+        .drop_duplicates().sort_values(["Date", "Hour"]).reset_index(drop=True)
+    )
+    cells["Wd"] = cells["Date"].dt.dayofweek
+
+    d = log[["UserName", "Date"]].copy()
+    d["Hour"] = log["LoginDateTime"].dt.hour
+    d["Wd"] = log["Date"].dt.dayofweek
+    d["GapDate"] = d["Date"].isin(gap_dates)
+    in_cell = d.merge(cells[["Date", "Hour"]].assign(InCell=True), on=["Date", "Hour"], how="left")
+    d["InCell"] = in_cell["InCell"].fillna(False).to_numpy(dtype=bool)
+
+    days = pd.DataFrame({"Date": pd.date_range(log["Date"].min(), log["Date"].max())})
+    days["Wd"] = days["Date"].dt.dayofweek
+    base_days = days[~days["Date"].isin(gap_dates)].groupby("Wd").size()
+    # Per (weekday, hour): how many gap cells, and how many gap-date hours that are not cells.
+    n_cells = cells.groupby(["Wd", "Hour"]).size()
+    gap_days_wd = days[days["Date"].isin(gap_dates)].groupby("Wd").size()
+    n_other = pd.Series(
+        {(wd, h): gap_days_wd.get(wd, 0) - n_cells.get((wd, h), 0)
+         for wd in range(7) for h in range(24)}
+    )
+
+    rates = (
+        d[~d["GapDate"]].groupby(["UserName", "Wd", "Hour"]).size().rename("n").reset_index()
+    )
+    rates["rate"] = rates["n"] / rates["Wd"].map(base_days)
+    keys = pd.MultiIndex.from_frame(rates[["Wd", "Hour"]])
+    rates["w_cell"] = n_cells.reindex(keys, fill_value=0).to_numpy()
+    rates["w_other"] = n_other.reindex(keys, fill_value=0).to_numpy()
+    exp_cell = (rates["rate"] * rates["w_cell"]).groupby(rates["UserName"]).sum()
+    exp_other = (rates["rate"] * rates["w_other"]).groupby(rates["UserName"]).sum()
+    obs_cell = d[d["InCell"]].groupby("UserName").size()
+    obs_other = d[d["GapDate"] & ~d["InCell"]].groupby("UserName").size()
+
+    r = pd.DataFrame(index=sorted(log["UserName"].unique()))
+    r["InGapHours"] = obs_cell.reindex(r.index, fill_value=0)
+    r["ExpectedGapHours"] = exp_cell.reindex(r.index, fill_value=0.0)
+    r["OtherHours"] = obs_other.reindex(r.index, fill_value=0)
+    r["ExpectedOtherHours"] = exp_other.reindex(r.index, fill_value=0.0)
+    eligible = r[r["ExpectedGapHours"] >= 5].copy()
+    eligible["RatioGap"] = eligible["InGapHours"] / eligible["ExpectedGapHours"]
+
+    rows = []
+    for u in names:
+        x = r.loc[u]
+        ratio_gap = x["InGapHours"] / x["ExpectedGapHours"] if x["ExpectedGapHours"] else float("nan")
+        ratio_other = x["OtherHours"] / x["ExpectedOtherHours"] if x["ExpectedOtherHours"] else float("nan")
+        pct = (eligible["RatioGap"] < ratio_gap).mean() * 100 if u in eligible.index else float("nan")
+        rows.append([
+            u, f"{int(x['InGapHours']):,}", f"{x['ExpectedGapHours']:.2f}",
+            f"{ratio_gap:.2f}", f"{ratio_other:.2f}", f"{pct:.1f}",
+        ])
+    table = pd.DataFrame(rows, columns=[
+        "UserName", "Attempts in gap hours", "Expected", "Ratio, gap hours",
+        "Ratio, other hours of gap dates", "Percentile of gap-hour ratio",
+    ])
+    q = eligible["RatioGap"]
+    lines = [
+        "",
+        "### Activity in the gap hours",
+        "",
+        f"Method: gap hours = every date-and-hour that contains a gap neighbor "
+        f"({len(cells):,} hours on {len(gap_dates):,} gap dates). Expected = the "
+        "user's own average attempts for the same weekday and hour on dates "
+        "without gaps, summed over those hours. Other hours = the remaining "
+        "hours of the gap dates, with expected computed the same way. "
+        "Percentile = share of users (with at least 5 expected attempts in gap "
+        "hours) whose gap-hour ratio is lower. Names: the top "
+        f"{len(names)} of the table above.",
+        "",
+        f"- Users with at least 5 expected attempts in gap hours: {len(eligible):,}; "
+        f"gap-hour ratio median {q.median():.3f}, 10th percentile "
+        f"{q.quantile(0.1):.3f}, 90th percentile {q.quantile(0.9):.3f}",
+        f"- All users: {int(r['InGapHours'].sum()):,} attempts in gap hours; "
+        f"expected {r['ExpectedGapHours'].sum():,.1f}",
+        "",
+    ]
+    lines += md_table(table)
+    return lines
+
+
+def part4_gap_date_share(log, emp, ctx, top_n=10):
+    """Each user's share of active days (days with a successful login) that
+    fall on gap dates, compared with the share across all users."""
+    gap_dates = set(ctx["gap_dates"])
+    ud = log.loc[log["LoginSuccess"] == "Success", ["UserName", "Date"]].drop_duplicates()
+    ud["Gap"] = ud["Date"].isin(gap_dates)
+    per = ud.groupby("UserName").agg(
+        ActiveDays=("Date", "size"), GapDays=("Gap", "sum")
+    ).reset_index()
+    p0 = float(ud["Gap"].mean())
+    per["Share"] = per["GapDays"] / per["ActiveDays"]
+    per["Ratio"] = per["Share"] / p0
+    per["P"] = [binomial_tail(k, n, p0) for k, n in zip(per["GapDays"], per["ActiveDays"])]
+    per = per.sort_values(
+        ["P", "Ratio", "UserName"], ascending=[True, False, True], kind="mergesort"
+    ).reset_index(drop=True)
+    top = per.head(top_n)
+    mostly = per[per["Share"] >= 0.5]
+    all_gap = sorted(per.loc[per["GapDays"] == len(gap_dates), "UserName"])
+    logged_days = log["Date"].nunique()
+
+    table = pd.DataFrame({
+        "UserName": top["UserName"],
+        "Active days": top["ActiveDays"],
+        "On gap dates": top["GapDays"],
+        "Other days": top["ActiveDays"] - top["GapDays"],
+        "Share": top["Share"].map(lambda v: f"{v * 100:.2f}%"),
+        "Ratio to typical": top["Ratio"].map(lambda v: f"{v:.2f}"),
+        "P": top["P"].map(lambda v: f"{v:.4f}"),
+    })
+    lines = [
+        "",
+        "### Activity on the gap dates",
+        "",
+        "Method: an active day is a date with at least one successful login. "
+        "Share = the user's active days that fall on gap dates ÷ the user's "
+        "active days. Typical = the same share across all users' active days. "
+        "P = probability of at least that many gap-date active days by chance "
+        "(binomial, with the typical share). Sorted by P (lowest first), then "
+        "Ratio (highest first), then UserName.",
+        "",
+        f"- Gap dates: {', '.join(d.strftime('%Y-%m-%d') for d in sorted(gap_dates))}",
+        f"- Gap dates are {len(gap_dates):,} of {logged_days:,} logged days "
+        f"({len(gap_dates) / logged_days * 100:.2f}%); typical share of active "
+        f"days on gap dates: {p0 * 100:.2f}%; median user share: "
+        f"{per['Share'].median() * 100:.2f}%",
+        f"- Users with at least one successful login: {len(per):,}; "
+        f"multiple-test threshold for P ({BONFERRONI_ALPHA} ÷ {len(per):,}, "
+        f"Bonferroni): {BONFERRONI_ALPHA / len(per):.6f}",
+        f"- Users with half or more of their active days on gap dates: "
+        f"{len(mostly):,}"
+        + (f" ({', '.join(mostly['UserName'])})" if len(mostly) else ""),
+        f"- Users active on all {len(gap_dates):,} gap dates: {len(all_gap):,}"
+        + (f" ({', '.join(all_gap)})" if all_gap else ""),
+        "",
+        f"Top {len(top)}:",
+        "",
+    ]
+    lines += md_table(table)
+    return lines
+
+
+def flagged_accounts(log, emp):
+    """Accounts flagged in Part 3, with the reason: not in the employee file,
+    logins after termination, or inactive 30+ days."""
+    joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
+    reasons = {}
+    for u in sorted(set(log["UserName"]) - set(emp["UserName"])):
+        reasons.setdefault(u, []).append("not in employee file")
+    for u in sorted(post_termination_rows(joined)["UserName"].unique()):
+        reasons.setdefault(u, []).append("logins after termination")
+    _, _, inactive = inactive_employee_rows(joined)
+    for row in inactive.itertuples(index=False):
+        reasons.setdefault(row.UserName, []).append(f"inactive {row.TimeToLogin} days")
+    return {u: "; ".join(r) for u, r in sorted(reasons.items())}
+
+
+def part4_flagged_accounts(log, emp, ctx, near=GAP_NEAR_MINUTES):
+    """The Part 3 flagged accounts: activity on gap dates, closeness in time to
+    the gaps, and activity in each burst of gap dates."""
+    gap_dates = sorted(ctx["gap_dates"])
+    nb = ctx["neighbors"]
+    gap_times = nb["LoginDateTime"].sort_values().to_numpy()
+    nb_ids = set(nb["LogEntry"])
+
+    def minutes_to_gap(times):
+        times = pd.Series(times).to_numpy()
+        idx = gap_times.searchsorted(times)
+        lo = gap_times[(idx - 1).clip(0, len(gap_times) - 1)]
+        hi = gap_times[idx.clip(0, len(gap_times) - 1)]
+        diff = pd.Series(abs(times - lo)).combine(pd.Series(abs(hi - times)), min)
+        return diff.dt.total_seconds() / 60
+
+    baseline = float((minutes_to_gap(log["LoginDateTime"]) <= near).mean())
+
+    # Bursts: consecutive gap dates more than BURST_SPLIT_DAYS apart start a new burst.
+    bursts, start = [], gap_dates[0]
+    for prev, cur in zip(gap_dates, gap_dates[1:] + [None]):
+        if cur is None or (cur - prev).days > BURST_SPLIT_DAYS:
+            bursts.append((start, prev))
+            start = cur
+
+    flags = flagged_accounts(log, emp)
+    end_dates = emp.set_index("UserName")["EndDate"]
+    rows, burst_rows = [], []
+    for u, why in flags.items():
+        d = log[log["UserName"] == u]
+        on_gap = d[d["Date"].isin(set(gap_dates))]
+        mins = minutes_to_gap(d["LoginDateTime"])
+        end = end_dates.get(u, pd.NaT)
+        rows.append([
+            u, why, end.strftime("%Y-%m-%d") if pd.notna(end) else "",
+            f"{len(d):,}", on_gap["Date"].nunique(),
+            on_gap.loc[on_gap["LoginSuccess"] == "Success", "Date"].nunique(),
+            f"{len(on_gap):,}", int(d["LogEntry"].isin(nb_ids).sum()),
+            f"{mins.min():.1f}", f"{int((mins <= near).sum()):,}",
+            f"{(mins <= near).mean() * 100:.2f}%",
+        ])
+        countries = (
+            d["Country"].value_counts().rename_axis("C").reset_index(name="n")
+            .sort_values(["n", "C"], ascending=[False, True], kind="mergesort").head(3)
+        )
+        row = [u, f"{d['Date'].min():%Y-%m-%d}", f"{d['Date'].max():%Y-%m-%d}",
+               d["Date"].nunique()]
+        for b0, b1 in bursts:
+            inb = d["Date"].between(b0, b1)
+            row += [d.loc[inb, "Date"].nunique(), f"{int(inb.sum()):,}"]
+        row.append(", ".join(f"{c} {n:,}" for c, n in zip(countries["C"], countries["n"])))
+        burst_rows.append(row)
+
+    t1 = pd.DataFrame(rows, columns=[
+        "UserName", "Part 3 flag", "EndDate", "Attempts", "Gap dates with any attempt",
+        "Gap dates with a success", "Attempts on gap dates", "Rows next to a gap",
+        "Nearest login to a gap (min)", f"Attempts within {near} min of a gap",
+        f"Share within {near} min",
+    ])
+    burst_cols = []
+    for k, _ in enumerate(bursts):
+        name = chr(ord("A") + k)
+        burst_cols += [f"Burst {name} days", f"Burst {name} attempts"]
+    t2 = pd.DataFrame(burst_rows, columns=[
+        "UserName", "First login", "Last login", "Active days", *burst_cols, "Top countries",
+    ])
+    burst_desc = "; ".join(
+        f"Burst {chr(ord('A') + k)} = {b0:%Y-%m-%d} to {b1:%Y-%m-%d} "
+        f"({(b1 - b0).days + 1} days, "
+        f"{sum(1 for g in gap_dates if b0 <= g <= b1)} gap dates)"
+        for k, (b0, b1) in enumerate(bursts)
+    )
+    lines = [
+        "",
+        "### Part 3 flagged accounts and the gaps",
+        "",
+        "Accounts: every username flagged in Part 3 (not in the employee file, "
+        "logins after termination, or inactive 30+ days). Nearest login to a "
+        "gap = minutes from any of the account's attempts to the nearest gap "
+        "neighbor's timestamp (0 for an account that is itself a gap neighbor). "
+        f"Share within {near} min is not adjusted for time of day.",
+        "",
+        f"- Share of all attempts in the log within {near} min of a gap neighbor: "
+        f"{baseline * 100:.2f}%",
+        "",
+    ]
+    lines += md_table(t1)
+    lines += [
+        "",
+        f"Activity in each burst of gap dates (gap dates more than "
+        f"{BURST_SPLIT_DAYS} days apart start a new burst). {burst_desc}.",
+        "",
+    ]
+    lines += md_table(t2)
+    return lines
+
+
 def part4_data_integrity(log, emp):
     """Part 4: data integrity. Each piece is its own function."""
     lines = []
     lines += part4_log_entry_gaps(log)
+    ctx = gap_context(log)
+    neighbor_lines, top_names = part4_gap_neighbors(log, ctx)
+    lines += neighbor_lines
+    lines += part4_gap_hour_activity(log, ctx, top_names[:GAP_HOUR_NAMES])
+    lines += part4_gap_date_share(log, emp, ctx)
+    lines += part4_flagged_accounts(log, emp, ctx)
     return lines
 
 
