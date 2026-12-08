@@ -1,12 +1,14 @@
 # Findings and Interpretation
 
-**Course/NetID:** [fill in, e.g. "ACC 625, jsmith22"]
+**Course/NetID:** drpezzin
 
 This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
 ## Part 2 — Logins by day of week
 
-[Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
+The day-of-week pattern makes sense for a normal business. Each weekday has roughly 230,000–250,000 login attempts, while Saturday drops to about 60,000 and Sunday to about 22,000. Since company policy requires employees to log in many times a day and re-authenticate whenever they step away, login volume should follow the work week, with a small amount of weekend activity from people working extra hours.
+
+The chart makes the weekend drop-off much easier to see. In the table, the weekday numbers look similar and you have to compare figures to notice how much lower Saturday and Sunday are, but in the bar chart the gap stands out immediately.
 
 ## Part 3 — The failure-rate list
 
