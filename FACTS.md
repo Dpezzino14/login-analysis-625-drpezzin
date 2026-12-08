@@ -4756,6 +4756,23 @@ Full list, sorted by LogEntry (also saved as `post_termination_logins.csv`):
 
 </details>
 
+### Active employees with no login for 30+ days
+
+As of 2022-12-01: employees who are not terminated, have at least one successful login in the data, and whose last successful login was 30 or more days before 2022-12-01. TimeToLogin = 2022-12-01 minus LastLoginDate, in days. Sorted by TimeToLogin (highest first), then UserName.
+
+- Not terminated: EndDate is blank, or EndDate is after 2022-12-01 (still employed on the as-of date).
+- A login means a successful attempt; failed attempts do not count.
+
+- Employees with at least one attempt in the log: 471
+- Of those, not terminated: 466 (of which EndDate after 2022-12-01: 0)
+- Of those, with at least one successful login: 466
+- **No successful login for 30+ days: 2**
+
+| UserName | LastLoginDate | TimeToLogin |
+|---|---|---|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
 ## Part 4: Data integrity
 
 _Not yet built._

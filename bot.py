@@ -588,12 +588,72 @@ def part3_post_termination_logins(log, emp):
     return lines
 
 
+INACTIVE_AS_OF = pd.Timestamp("2022-12-01")
+INACTIVE_DAYS = 30
+
+
+def part3_inactive_employees(log, emp, as_of=INACTIVE_AS_OF, threshold=INACTIVE_DAYS):
+    """Not-terminated employees with a login in the data whose last successful
+    login is `threshold` or more days before `as_of`.
+
+    Not terminated = blank EndDate, or EndDate after the as-of date.
+    A login = a successful attempt (failed attempts do not count).
+    """
+    joined = log.merge(emp, on="UserName", how="inner", validate="many_to_one")
+    n_in_log = joined["UserName"].nunique()
+    active = joined[joined["EndDate"].isna() | (joined["EndDate"] > as_of)]
+    n_active = active["UserName"].nunique()
+    n_future_end = active.loc[active["EndDate"].notna(), "UserName"].nunique()
+
+    last = (
+        active[active["LoginSuccess"] == "Success"]
+        .groupby("UserName")["Date"].max()
+        .rename("LastLoginDate")
+        .reset_index()
+    )
+    last["TimeToLogin"] = (as_of - last["LastLoginDate"]).dt.days
+    inactive = (
+        last[last["TimeToLogin"] >= threshold]
+        .sort_values(["TimeToLogin", "UserName"], ascending=[False, True], kind="mergesort")
+        .reset_index(drop=True)
+    )
+    table = inactive.assign(
+        LastLoginDate=inactive["LastLoginDate"].dt.strftime("%Y-%m-%d")
+    )[["UserName", "LastLoginDate", "TimeToLogin"]]
+
+    as_of_str = as_of.strftime("%Y-%m-%d")
+    lines = [
+        "",
+        f"### Active employees with no login for {threshold}+ days",
+        "",
+        f"As of {as_of_str}: employees who are not terminated, have at least one "
+        f"successful login in the data, and whose last successful login was "
+        f"{threshold} or more days before {as_of_str}. TimeToLogin = {as_of_str} "
+        "minus LastLoginDate, in days. Sorted by TimeToLogin (highest first), "
+        "then UserName.",
+        "",
+        f"- Not terminated: EndDate is blank, or EndDate is after {as_of_str} "
+        "(still employed on the as-of date).",
+        "- A login means a successful attempt; failed attempts do not count.",
+        "",
+        f"- Employees with at least one attempt in the log: {n_in_log:,}",
+        f"- Of those, not terminated: {n_active:,} "
+        f"(of which EndDate after {as_of_str}: {n_future_end:,})",
+        f"- Of those, with at least one successful login: {len(last):,}",
+        f"- **No successful login for {threshold}+ days: {len(inactive):,}**",
+        "",
+    ]
+    lines += md_table(table) if len(table) else ["_None._"]
+    return lines
+
+
 def part3_employee_analysis(log, emp):
     """Part 3: employee analysis. Each piece is its own function."""
     lines = []
     lines += part3_employee_logins(log, emp)
     lines += part3_failure_rates(log, emp)
     lines += part3_post_termination_logins(log, emp)
+    lines += part3_inactive_employees(log, emp)
     return lines
 
 
